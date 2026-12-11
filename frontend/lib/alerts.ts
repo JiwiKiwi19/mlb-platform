@@ -97,3 +97,20 @@ export function computeAlertStats(alerts: readonly PitchAlert[]): AlertStats {
     largestDropMph: largestDrop,
   };
 }
+
+/** Parse a route param into a positive integer id, or null when it is not one. */
+export function parseAlertId(raw: string): number | null {
+  if (!/^\d+$/.test(raw)) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+/** Share headline, e.g. "Kevin Gausman: Four-Seam Fastball down 1.8 mph (95.0 to 93.2)". */
+export function alertHeadline(alert: PitchAlert): string {
+  const who = alert.pitcher_name ?? `Pitcher ${alert.pitcher_id}`;
+  const pitch = alert.pitch_type ? `${alert.pitch_type} ` : "Velocity ";
+  if (alert.delta_mph === null) return `${who}: ${alert.alert_type}`;
+  const drop = `${pitch}${alert.delta_mph < 0 ? "down" : "up"} ${Math.abs(alert.delta_mph).toFixed(1)} mph`;
+  if (alert.baseline_mph === null || alert.recent_mph === null) return `${who}: ${drop}`;
+  return `${who}: ${drop} (${alert.baseline_mph.toFixed(1)} to ${alert.recent_mph.toFixed(1)})`;
+}

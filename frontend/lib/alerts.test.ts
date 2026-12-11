@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeAlertStats, countNew, mergeAlerts, parseAlert } from "@/lib/alerts";
+import { alertHeadline, computeAlertStats, parseAlertId, countNew, mergeAlerts, parseAlert } from "@/lib/alerts";
 import { makeAlert } from "@/test/factories";
 
 describe("parseAlert", () => {
@@ -68,5 +68,27 @@ describe("computeAlertStats", () => {
 
   it("handles no alerts", () => {
     expect(computeAlertStats([])).toEqual({ count: 0, critical: 0, warning: 0, pitchersFlagged: 0, largestDropMph: 0 });
+  });
+});
+
+describe("parseAlertId", () => {
+  it("accepts positive integers only", () => {
+    expect(parseAlertId("12")).toBe(12);
+    for (const bad of ["0", "-1", "1.5", "abc", "", "1e3", "99999999999999999999"]) {
+      expect(parseAlertId(bad)).toBeNull();
+    }
+  });
+});
+
+describe("alertHeadline", () => {
+  it("summarises a full alert", () => {
+    expect(alertHeadline(makeAlert())).toBe("Kevin Gausman: Four-Seam Fastball down 1.8 mph (95.0 to 93.2)");
+  });
+
+  it("degrades when fields are missing", () => {
+    expect(alertHeadline(makeAlert({ pitcher_name: null, pitcher_id: "42", baseline_mph: null }))).toBe(
+      "Pitcher 42: Four-Seam Fastball down 1.8 mph",
+    );
+    expect(alertHeadline(makeAlert({ delta_mph: null }))).toBe("Kevin Gausman: Fatigue Risk");
   });
 });

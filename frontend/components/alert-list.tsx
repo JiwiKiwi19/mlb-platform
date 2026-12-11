@@ -1,4 +1,5 @@
 import { memo } from "react";
+import Link from "next/link";
 import { AlertTriangle, Flame, Info } from "lucide-react";
 import { formatPitchTime } from "@/lib/pitches";
 import type { PitchAlert } from "@/lib/types";
@@ -38,6 +39,13 @@ const AlertItem = memo(function AlertItem({ alert }: { alert: PitchAlert }) {
           </time>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">{alert.message}</p>
+        <Link
+          href={`/alerts/${alert.id}`}
+          aria-label={`Share alert for ${alert.pitcher_name ?? `Pitcher ${alert.pitcher_id}`}`}
+          className="mt-2 inline-block text-xs font-medium text-accent hover:underline"
+        >
+          Share
+        </Link>
         {alert.baseline_mph !== null && alert.recent_mph !== null && (
           <p className="mt-2 font-mono text-xs tabular-nums text-muted-foreground">
             baseline {mph(alert.baseline_mph)} → recent {mph(alert.recent_mph)} mph

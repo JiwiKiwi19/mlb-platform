@@ -13,6 +13,7 @@ import "./globals.css";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  metadataBase: process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL) : undefined,
   title: "Statcast — Live MLB Pitch Analytics",
   description: "Real-time MLB pitch tracking, velocity analytics and strike-zone intelligence.",
 };
