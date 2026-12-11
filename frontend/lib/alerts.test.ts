@@ -66,6 +66,16 @@ describe("computeAlertStats", () => {
     ).toEqual({ count: 3, critical: 1, warning: 2, pitchersFlagged: 2, largestDropMph: 3.4 });
   });
 
+  it("ignores positive deltas (spikes) when finding the largest drop", () => {
+    expect(
+      computeAlertStats([
+        makeAlert({ severity: "warning", delta_mph: -2.2, pitcher_id: "1" }),
+        makeAlert({ alert_type: "Velocity Spike", severity: "warning", delta_mph: 5.4, pitcher_id: "2" }),
+      ]),
+    ).toMatchObject({ count: 2, largestDropMph: 2.2 });
+    expect(computeAlertStats([makeAlert({ alert_type: "Velocity Spike", delta_mph: 4 })]).largestDropMph).toBe(0);
+  });
+
   it("handles no alerts", () => {
     expect(computeAlertStats([])).toEqual({ count: 0, critical: 0, warning: 0, pitchersFlagged: 0, largestDropMph: 0 });
   });
@@ -90,5 +100,19 @@ describe("alertHeadline", () => {
       "Pitcher 42: Four-Seam Fastball down 1.8 mph",
     );
     expect(alertHeadline(makeAlert({ delta_mph: null }))).toBe("Kevin Gausman: Fatigue Risk");
+  });
+
+  it("reads naturally for a velocity spike", () => {
+    expect(
+      alertHeadline(
+        makeAlert({
+          alert_type: "Velocity Spike",
+          severity: "info",
+          baseline_mph: 95,
+          recent_mph: 98.4,
+          delta_mph: 3.4,
+        }),
+      ),
+    ).toBe("Kevin Gausman: Four-Seam Fastball up 3.4 mph (95.0 to 98.4)");
   });
 });

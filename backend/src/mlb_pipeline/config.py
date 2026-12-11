@@ -62,6 +62,12 @@ class Settings(BaseSettings):
     fatigue_critical_drop_mph: float = Field(default=3.0, gt=0)
     fatigue_cooldown_pitches: int = Field(default=10, ge=0)
 
+    # Velocity spike detector
+    spike_baseline_pitches: int = Field(default=7, ge=1)
+    spike_threshold_mph: float = Field(default=3.0, gt=0)
+    spike_big_spike_mph: float = Field(default=5.0, gt=0)
+    spike_cooldown_pitches: int = Field(default=10, ge=0)
+
     # Simulator chaos injection
     chaos_mode: Literal["off", "random", "deterministic"] = "random"
     chaos_probability: float = Field(default=0.05, ge=0, le=1)

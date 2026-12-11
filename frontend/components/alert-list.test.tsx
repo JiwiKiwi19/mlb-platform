@@ -14,7 +14,7 @@ vi.mock("next/link", () => ({
 describe("AlertList", () => {
   it("shows an empty state", () => {
     render(<AlertList alerts={[]} />);
-    expect(screen.getByText(/no fatigue alerts yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/no alerts yet/i)).toBeInTheDocument();
   });
 
   it("renders each alert with severity, pitcher, time, and velocity detail", () => {
@@ -24,7 +24,7 @@ describe("AlertList", () => {
     ];
     render(<AlertList alerts={alerts} />);
 
-    const items = within(screen.getByRole("list", { name: "Fatigue alerts" })).getAllByRole("listitem");
+    const items = within(screen.getByRole("list", { name: "Alerts" })).getAllByRole("listitem");
     expect(items).toHaveLength(2);
 
     const first = within(items[0]);
@@ -32,7 +32,7 @@ describe("AlertList", () => {
     expect(first.getByText("Critical")).toBeInTheDocument();
     expect(first.getByText("19:40:00 ET")).toBeInTheDocument();
     expect(first.getByText(/baseline 95.0 → recent 93.2 mph/)).toBeInTheDocument();
-    expect(first.getByText("-3.1")).toBeInTheDocument();
+    expect(first.getByText("-3.1")).toHaveClass("text-destructive");
     expect(first.getByRole("link", { name: /share alert for josé berríos/i })).toHaveAttribute(
       "href",
       `/alerts/${alerts[0].id}`,
@@ -41,5 +41,16 @@ describe("AlertList", () => {
     const second = within(items[1]);
     expect(second.getByText("Pitcher 42")).toBeInTheDocument();
     expect(second.queryByText(/baseline/)).not.toBeInTheDocument();
+  });
+
+  it("shows a spike delta with an explicit plus sign and no destructive color", () => {
+    render(
+      <AlertList
+        alerts={[makeAlert({ alert_type: "Velocity Spike", severity: "info", recent_mph: 98.4, delta_mph: 3.4 })]}
+      />,
+    );
+    const delta = screen.getByText("+3.4");
+    expect(delta).not.toHaveClass("text-destructive");
+    expect(delta).toHaveClass("text-accent");
   });
 });

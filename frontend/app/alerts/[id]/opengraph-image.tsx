@@ -3,13 +3,14 @@ import { parseAlertId } from "@/lib/alerts";
 import { fetchAlertById } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
-export const alt = "Fatigue alert";
+export const alt = "Live MLB alert";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 const SEVERITY_COLOR = { critical: "#f87171", warning: "#fbbf24", info: "#38bdf8" } as const;
 
 const mph = (v: number | null) => (v === null ? "--" : v.toFixed(1));
+const signedMph = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
 
 export default async function Image({ params }: { params: { id: string } }) {
   const id = parseAlertId(params.id);
@@ -34,8 +35,8 @@ export default async function Image({ params }: { params: { id: string } }) {
   if (!alert) {
     return new ImageResponse(
       <div style={root}>
-        <div style={{ display: "flex", fontSize: 40, color }}>Fatigue Risk</div>
-        <div style={{ display: "flex", fontSize: 84, fontWeight: 700 }}>Live MLB Fatigue Alerts</div>
+        <div style={{ display: "flex", fontSize: 40, color }}>Live MLB Alert</div>
+        <div style={{ display: "flex", fontSize: 84, fontWeight: 700 }}>Live MLB Alerts</div>
         {footer}
       </div>,
       size,
@@ -60,7 +61,7 @@ export default async function Image({ params }: { params: { id: string } }) {
             textTransform: "uppercase",
           }}
         >
-          Fatigue Risk
+          {alert.alert_type}
         </div>
       </div>
       <div style={{ display: "flex", flexDirection: "column" }}>
@@ -68,7 +69,7 @@ export default async function Image({ params }: { params: { id: string } }) {
         {sub && <div style={{ display: "flex", fontSize: 36, color: "#94a3b8", marginTop: 8 }}>{sub}</div>}
         <div style={{ display: "flex", alignItems: "baseline", marginTop: 24 }}>
           <div style={{ display: "flex", fontSize: 112, fontWeight: 700, color }}>
-            {alert.delta_mph === null ? "--" : `${alert.delta_mph.toFixed(1)} mph`}
+            {alert.delta_mph === null ? "--" : `${signedMph(alert.delta_mph)} mph`}
           </div>
           <div style={{ display: "flex", fontSize: 40, color: "#cbd5e1", marginLeft: 40 }}>
             {mph(alert.baseline_mph)} to {mph(alert.recent_mph)} mph

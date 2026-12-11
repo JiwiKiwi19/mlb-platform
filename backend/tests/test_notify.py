@@ -7,7 +7,7 @@ import requests
 import structlog
 
 from mlb_pipeline.log import configure_logging
-from mlb_pipeline.notify import DiscordNotifier
+from mlb_pipeline.notify import DiscordNotifier, headline
 from mlb_pipeline.schemas import PitchAlert
 from mlb_pipeline.sink import ALERTS_TABLE, SupabaseSink
 
@@ -53,6 +53,13 @@ def test_payload_shape_and_link(post):
     assert embed["url"] == "https://site.example/alerts/42"
     assert embed["footer"] == {"text": "Statcast"}
     assert embed["color"] == 0xE74C3C
+
+
+def test_spike_headline_reads_up():
+    alert = make_alert().model_copy(
+        update={"alert_type": "Velocity Spike", "baseline_mph": 95.0, "recent_mph": 98.4, "delta_mph": 3.4}
+    )
+    assert headline(alert) == "Kevin Gausman: Four-Seam Fastball up 3.4 mph (95.0 to 98.4)"
 
 
 def test_no_link_without_site_url(post):

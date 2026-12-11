@@ -9,11 +9,12 @@ import { PageHeader } from "@/components/page-header";
 type Props = { params: { id: string } };
 
 const mph = (v: number | null) => (v === null ? "--" : v.toFixed(1));
+const signedMph = (v: number | null) => (v !== null && v > 0 ? `+${mph(v)}` : mph(v));
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const id = parseAlertId(params.id);
   const alert = id === null ? null : await fetchAlertById(id);
-  if (!alert) return { title: "Fatigue Alert" };
+  if (!alert) return { title: "Live MLB Alert" };
 
   const title = alertHeadline(alert);
   const description = alert.message;
@@ -37,7 +38,7 @@ export default async function AlertSharePage({ params }: Props) {
     ["Pitch", alert.pitch_type ?? "--"],
     ["Baseline", `${mph(alert.baseline_mph)} mph`],
     ["Recent", `${mph(alert.recent_mph)} mph`],
-    ["Change", `${mph(alert.delta_mph)} mph`],
+    ["Change", `${signedMph(alert.delta_mph)} mph`],
     ["Severity", alert.severity],
     ["Detected", `${formatPitchTime(alert.created_at)} ET`],
   ];

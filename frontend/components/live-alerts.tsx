@@ -54,7 +54,7 @@ export function MarkAlertsSeen() {
 
 export function AlertsBell() {
   const { unseen } = useLiveAlerts();
-  const label = unseen > 0 ? `Fatigue alerts, ${unseen} new` : "Fatigue alerts";
+  const label = unseen > 0 ? `Alerts, ${unseen} new` : "Alerts";
   return (
     <Link
       href="/alerts"

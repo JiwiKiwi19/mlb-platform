@@ -1,4 +1,4 @@
-"""Best-effort Discord notifications for new fatigue alerts via an incoming webhook.
+"""Best-effort Discord notifications for new alerts via an incoming webhook.
 
 Failures are logged and swallowed: a notification problem must never affect the
 consumer. The webhook URL is a credential and is never logged.
@@ -19,8 +19,9 @@ _COLORS = {"critical": 0xE74C3C, "warning": 0xF1C40F, "info": 0x3498DB}
 
 
 def headline(alert: PitchAlert) -> str:
+    direction = "up" if alert.delta_mph > 0 else "down"
     return (
-        f"{alert.pitcher_name}: {alert.pitch_type} down {abs(alert.delta_mph):.1f} mph "
+        f"{alert.pitcher_name}: {alert.pitch_type} {direction} {abs(alert.delta_mph):.1f} mph "
         f"({alert.baseline_mph:.1f} to {alert.recent_mph:.1f})"
     )
 
