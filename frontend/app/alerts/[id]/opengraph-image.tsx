@@ -64,10 +64,10 @@ export default async function Image({ params }: { params: { id: string } }) {
         </div>
       </div>
       <div style={{ display: "flex", flexDirection: "column" }}>
-        <div style={{ display: "flex", fontSize: 88, fontWeight: 700 }}>{name}</div>
+        <div style={{ display: "flex", fontSize: 76, fontWeight: 700 }}>{name}</div>
         {sub && <div style={{ display: "flex", fontSize: 36, color: "#94a3b8", marginTop: 8 }}>{sub}</div>}
         <div style={{ display: "flex", alignItems: "baseline", marginTop: 24 }}>
-          <div style={{ display: "flex", fontSize: 140, fontWeight: 700, color }}>
+          <div style={{ display: "flex", fontSize: 112, fontWeight: 700, color }}>
             {alert.delta_mph === null ? "--" : `${alert.delta_mph.toFixed(1)} mph`}
           </div>
           <div style={{ display: "flex", fontSize: 40, color: "#cbd5e1", marginLeft: 40 }}>
