@@ -27,8 +27,10 @@ from mlb_pipeline.config import Settings, get_settings
 from mlb_pipeline.fatigue import FatigueConfig, FatigueDetector
 from mlb_pipeline.kafka import consumer_config, install_shutdown_handler, producer_config
 from mlb_pipeline.log import configure_logging, get_logger
+from mlb_pipeline.notify import DiscordNotifier
 from mlb_pipeline.schemas import PitchAlert, PitchEvent
 from mlb_pipeline.sink import PitchSink, SupabaseSink
+from mlb_pipeline.spike import SpikeConfig, SpikeDetector
 
 log = get_logger(__name__)
 
@@ -45,6 +47,7 @@ class KafkaMessage(Protocol):
 class BatchResult:
     pitches: list[PitchEvent] = field(default_factory=list)
     alerts: list[PitchAlert] = field(default_factory=list)
+    new_alerts: list[tuple[int, PitchAlert]] = field(default_factory=list)
     dead_letters: list[tuple[KafkaMessage, str]] = field(default_factory=list)
 
 
@@ -70,11 +73,27 @@ def decode_batch(messages: Sequence[KafkaMessage]) -> BatchResult:
     return result
 
 
-def process_batch(messages: Sequence[KafkaMessage], sink: PitchSink, detector: FatigueDetector) -> BatchResult:
+def process_batch(
+    messages: Sequence[KafkaMessage],
+    sink: PitchSink,
+    detector: FatigueDetector,
+    notifier: DiscordNotifier | None = None,
+    spike_detector: SpikeDetector | None = None,
+) -> BatchResult:
     result = decode_batch(messages)
     sink.upsert_pitches(result.pitches)
-    result.alerts = [alert for pitch in result.pitches if (alert := detector.observe(pitch))]
-    sink.upsert_alerts(result.alerts)
+    for pitch in result.pitches:
+        if alert := detector.observe(pitch):
+            result.alerts.append(alert)
+        if spike_detector is not None and (alert := spike_detector.observe(pitch)):
+            result.alerts.append(alert)
+    result.new_alerts = sink.upsert_alerts(result.alerts)
+    if notifier is not None and result.new_alerts:
+        # Best effort: a notification problem must never fail the batch or hold back offsets.
+        try:
+            notifier.notify(result.new_alerts)
+        except Exception:
+            log.warning("notify_failed", exc_info=True)
     return result
 
 
@@ -108,7 +127,29 @@ def build_detector(settings: Settings) -> FatigueDetector:
     )
 
 
-def warm_start(detector: FatigueDetector, sink: SupabaseSink) -> None:
+def build_spike_detector(settings: Settings) -> SpikeDetector:
+    return SpikeDetector(
+        SpikeConfig(
+            baseline_pitches=settings.spike_baseline_pitches,
+            spike_threshold_mph=settings.spike_threshold_mph,
+            big_spike_mph=settings.spike_big_spike_mph,
+            cooldown_pitches=settings.spike_cooldown_pitches,
+        ),
+        team=settings.team_abbreviation,
+    )
+
+
+def build_notifier(settings: Settings) -> DiscordNotifier | None:
+    if settings.discord_webhook_url is None:
+        return None
+    return DiscordNotifier(
+        settings.discord_webhook_url.get_secret_value(),
+        settings.site_url,
+        max_posts=settings.discord_max_posts_per_batch,
+    )
+
+
+def warm_start(detector: FatigueDetector, sink: SupabaseSink, spike_detector: SpikeDetector | None = None) -> None:
     """Rebuild detector baselines from today's pitches so a restart doesn't reset them."""
     events = []
     for row in sink.recent_pitches(since=timedelta(hours=12)):
@@ -117,6 +158,8 @@ def warm_start(detector: FatigueDetector, sink: SupabaseSink) -> None:
         except ValidationError as exc:
             log.warning("warm_start_row_invalid", error=exc.errors(include_url=False))
     detector.prime(events)
+    if spike_detector is not None:
+        spike_detector.prime(events)
     log.info("detector_warmed", pitches=len(events), tracked_keys=detector.tracked_keys)
 
 
@@ -124,7 +167,9 @@ def run(settings: Settings, stop: threading.Event) -> None:
     url, key = settings.require_supabase()
     sink = SupabaseSink(url, key, settings.supabase_timeout_seconds)
     detector = build_detector(settings)
-    warm_start(detector, sink)
+    spike_detector = build_spike_detector(settings)
+    warm_start(detector, sink, spike_detector)
+    notifier = build_notifier(settings)
 
     dlq_producer = Producer(producer_config(settings.kafka_connection(), "mlb-consumer-dlq"))
     consumer = Consumer(consumer_config(settings.kafka_connection(), settings.kafka_consumer_group))
@@ -138,7 +183,7 @@ def run(settings: Settings, stop: threading.Event) -> None:
             if not messages:
                 continue
 
-            result = process_batch(messages, sink, detector)
+            result = process_batch(messages, sink, detector, notifier, spike_detector)
             send_dead_letters(dlq_producer, settings.kafka_topic_dlq, result.dead_letters)
             consumer.commit(asynchronous=False)
 
@@ -150,7 +195,13 @@ def run(settings: Settings, stop: threading.Event) -> None:
                 dead_letters=len(result.dead_letters),
             )
             for alert in result.alerts:
-                log.warning("fatigue_alert", pitcher=alert.pitcher_name, message=alert.message, severity=alert.severity)
+                log.warning(
+                    "pitch_alert",
+                    alert_type=alert.alert_type,
+                    pitcher=alert.pitcher_name,
+                    message=alert.message,
+                    severity=alert.severity,
+                )
     finally:
         consumer.close()
         dlq_producer.flush(10)

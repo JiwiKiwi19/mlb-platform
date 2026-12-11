@@ -36,3 +36,19 @@ export function fetchRecentPitches(limit = PITCH_WINDOW): Promise<Pitch[]> {
 export function fetchRecentAlerts(limit = ALERT_WINDOW): Promise<PitchAlert[]> {
   return fetchRecent("pitch_alerts", ALERT_COLUMNS, limit, parseAlert);
 }
+
+/** A single alert for its share page. Never throws: returns null on error or when not found. */
+export async function fetchAlertById(id: number): Promise<PitchAlert | null> {
+  try {
+    const { url, anonKey } = supabaseEnv();
+    const supabase = createClient(url, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await supabase.from("pitch_alerts").select(ALERT_COLUMNS).eq("id", id).maybeSingle();
+    if (error) throw error;
+    return parseAlert(data);
+  } catch (err) {
+    console.error(`[fetchAlertById:${id}] load failed`, err);
+    return null;
+  }
+}

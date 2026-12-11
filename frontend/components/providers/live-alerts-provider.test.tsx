@@ -52,7 +52,7 @@ describe("LiveAlertsProvider", () => {
     expect(channel().table).toBe(TABLE);
     expect(screen.getByTestId("ids")).toHaveTextContent("ssr");
     expect(unseen()).toBe("0");
-    expect(screen.getByRole("link", { name: "Fatigue alerts" })).toHaveAttribute("href", "/alerts");
+    expect(screen.getByRole("link", { name: "Alerts" })).toHaveAttribute("href", "/alerts");
   });
 
   it("counts realtime alerts as unread and shows them on the bell", async () => {
@@ -62,7 +62,7 @@ describe("LiveAlertsProvider", () => {
       channel().emitInsert(makeAlert());
     });
     await waitFor(() => expect(unseen()).toBe("2"));
-    expect(screen.getByRole("link", { name: "Fatigue alerts, 2 new" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Alerts, 2 new" })).toBeInTheDocument();
   });
 
   it("does not count backfilled catch-up alerts as unread", async () => {

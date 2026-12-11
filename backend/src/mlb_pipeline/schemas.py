@@ -74,7 +74,7 @@ class PitchAlert(BaseModel):
     pitcher_name: str
     team: str
     pitch_type: str
-    alert_type: Literal["Fatigue Risk"]
+    alert_type: Literal["Fatigue Risk", "Velocity Spike"]
     severity: Literal["info", "warning", "critical"]
     message: str
     baseline_mph: float

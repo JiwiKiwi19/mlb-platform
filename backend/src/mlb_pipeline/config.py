@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     supabase_key: SecretStr | None = None
     supabase_timeout_seconds: float = 10.0
 
+    # Discord alert notifications (optional): unset webhook disables the feature.
+    discord_webhook_url: SecretStr | None = None
+    site_url: str | None = None
+    discord_max_posts_per_batch: int = Field(default=5, ge=1)
+
     # MLB Stats API
     mlb_api_base_url: str = "https://statsapi.mlb.com"
     team_id: int = 141
@@ -56,6 +61,12 @@ class Settings(BaseSettings):
     fatigue_drop_threshold_mph: float = Field(default=1.5, gt=0)
     fatigue_critical_drop_mph: float = Field(default=3.0, gt=0)
     fatigue_cooldown_pitches: int = Field(default=10, ge=0)
+
+    # Velocity spike detector
+    spike_baseline_pitches: int = Field(default=7, ge=1)
+    spike_threshold_mph: float = Field(default=3.0, gt=0)
+    spike_big_spike_mph: float = Field(default=5.0, gt=0)
+    spike_cooldown_pitches: int = Field(default=10, ge=0)
 
     # Simulator chaos injection
     chaos_mode: Literal["off", "random", "deterministic"] = "random"

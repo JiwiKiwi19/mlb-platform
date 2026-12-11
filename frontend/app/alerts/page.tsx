@@ -7,8 +7,8 @@ export default function AlertsPage() {
       <MarkAlertsSeen />
       <PageHeader
         eyebrow="Intelligence Engine"
-        title="Fatigue Alerts"
-        description="Velocity drops flagged per pitcher and pitch type against each outing's baseline, streamed as the consumer detects them."
+        title="Live Alerts"
+        description="Velocity drops and spikes flagged per pitcher and pitch type against each outing's baseline, streamed as the consumer detects them."
         meta={<AlertsMeta />}
       />
 

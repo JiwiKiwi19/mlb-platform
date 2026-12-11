@@ -1,4 +1,5 @@
 import { memo } from "react";
+import Link from "next/link";
 import { AlertTriangle, Flame, Info } from "lucide-react";
 import { formatPitchTime } from "@/lib/pitches";
 import type { PitchAlert } from "@/lib/types";
@@ -11,6 +12,7 @@ const SEVERITY = {
 } as const;
 
 const mph = (v: number | null) => (v === null ? "--" : v.toFixed(1));
+const signedMph = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
 
 // Alerts keep object identity across merges, so only newly arrived items render.
 const AlertItem = memo(function AlertItem({ alert }: { alert: PitchAlert }) {
@@ -38,11 +40,20 @@ const AlertItem = memo(function AlertItem({ alert }: { alert: PitchAlert }) {
           </time>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">{alert.message}</p>
+        <Link
+          href={`/alerts/${alert.id}`}
+          aria-label={`Share alert for ${alert.pitcher_name ?? `Pitcher ${alert.pitcher_id}`}`}
+          className="mt-2 inline-block text-xs font-medium text-accent hover:underline"
+        >
+          Share
+        </Link>
         {alert.baseline_mph !== null && alert.recent_mph !== null && (
           <p className="mt-2 font-mono text-xs tabular-nums text-muted-foreground">
             baseline {mph(alert.baseline_mph)} → recent {mph(alert.recent_mph)} mph
             {alert.delta_mph !== null && (
-              <span className="ml-2 font-semibold text-destructive">{mph(alert.delta_mph)}</span>
+              <span className={cn("ml-2 font-semibold", alert.delta_mph < 0 ? "text-destructive" : "text-accent")}>
+                {signedMph(alert.delta_mph)}
+              </span>
             )}
           </p>
         )}
@@ -55,12 +66,12 @@ export function AlertList({ alerts }: { alerts: readonly PitchAlert[] }) {
   if (alerts.length === 0) {
     return (
       <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">
-        No fatigue alerts yet. They appear here the moment the intelligence engine flags a velocity drop.
+        No alerts yet. They appear here the moment the intelligence engine flags a velocity change.
       </div>
     );
   }
   return (
-    <ul aria-label="Fatigue alerts" className="-my-4">
+    <ul aria-label="Alerts" className="-my-4">
       {alerts.map((a) => (
         <AlertItem key={a.unique_id} alert={a} />
       ))}

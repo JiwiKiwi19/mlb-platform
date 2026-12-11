@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeAlertStats, countNew, mergeAlerts, parseAlert } from "@/lib/alerts";
+import { alertHeadline, computeAlertStats, parseAlertId, countNew, mergeAlerts, parseAlert } from "@/lib/alerts";
 import { makeAlert } from "@/test/factories";
 
 describe("parseAlert", () => {
@@ -66,7 +66,53 @@ describe("computeAlertStats", () => {
     ).toEqual({ count: 3, critical: 1, warning: 2, pitchersFlagged: 2, largestDropMph: 3.4 });
   });
 
+  it("ignores positive deltas (spikes) when finding the largest drop", () => {
+    expect(
+      computeAlertStats([
+        makeAlert({ severity: "warning", delta_mph: -2.2, pitcher_id: "1" }),
+        makeAlert({ alert_type: "Velocity Spike", severity: "warning", delta_mph: 5.4, pitcher_id: "2" }),
+      ]),
+    ).toMatchObject({ count: 2, largestDropMph: 2.2 });
+    expect(computeAlertStats([makeAlert({ alert_type: "Velocity Spike", delta_mph: 4 })]).largestDropMph).toBe(0);
+  });
+
   it("handles no alerts", () => {
     expect(computeAlertStats([])).toEqual({ count: 0, critical: 0, warning: 0, pitchersFlagged: 0, largestDropMph: 0 });
+  });
+});
+
+describe("parseAlertId", () => {
+  it("accepts positive integers only", () => {
+    expect(parseAlertId("12")).toBe(12);
+    for (const bad of ["0", "-1", "1.5", "abc", "", "1e3", "99999999999999999999"]) {
+      expect(parseAlertId(bad)).toBeNull();
+    }
+  });
+});
+
+describe("alertHeadline", () => {
+  it("summarises a full alert", () => {
+    expect(alertHeadline(makeAlert())).toBe("Kevin Gausman: Four-Seam Fastball down 1.8 mph (95.0 to 93.2)");
+  });
+
+  it("degrades when fields are missing", () => {
+    expect(alertHeadline(makeAlert({ pitcher_name: null, pitcher_id: "42", baseline_mph: null }))).toBe(
+      "Pitcher 42: Four-Seam Fastball down 1.8 mph",
+    );
+    expect(alertHeadline(makeAlert({ delta_mph: null }))).toBe("Kevin Gausman: Fatigue Risk");
+  });
+
+  it("reads naturally for a velocity spike", () => {
+    expect(
+      alertHeadline(
+        makeAlert({
+          alert_type: "Velocity Spike",
+          severity: "info",
+          baseline_mph: 95,
+          recent_mph: 98.4,
+          delta_mph: 3.4,
+        }),
+      ),
+    ).toBe("Kevin Gausman: Four-Seam Fastball up 3.4 mph (95.0 to 98.4)");
   });
 });
