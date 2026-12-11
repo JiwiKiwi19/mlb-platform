@@ -179,6 +179,9 @@ Backend settings come from environment variables and are matched case-insensitiv
 | `KAFKA_SASL_MECHANISM`          | `SCRAM-SHA-256`                   | all (SASL only)    |
 | `KAFKA_SASL_USERNAME` / `KAFKA_SASL_PASSWORD` | —                   | all (SASL only)    |
 | `SUPABASE_URL` / `SUPABASE_KEY` | —                                 | consumer           |
+| `DISCORD_WEBHOOK_URL`           | — (unset disables notifications)  | consumer           |
+| `SITE_URL`                      | — (alert embeds link to `<SITE_URL>/alerts/<id>`) | consumer |
+| `DISCORD_MAX_POSTS_PER_BATCH`   | `5`                               | consumer           |
 | `TEAM_ID` / `TEAM_ABBREVIATION` | `141` / `TOR`                     | producer, consumer |
 | `LIVE_POLL_INTERVAL_SECONDS`    | `5`                               | producer           |
 | `IDLE_POLL_INTERVAL_SECONDS`    | `120`                             | producer           |

@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     supabase_key: SecretStr | None = None
     supabase_timeout_seconds: float = 10.0
 
+    # Discord alert notifications (optional): unset webhook disables the feature.
+    discord_webhook_url: SecretStr | None = None
+    site_url: str | None = None
+    discord_max_posts_per_batch: int = Field(default=5, ge=1)
+
     # MLB Stats API
     mlb_api_base_url: str = "https://statsapi.mlb.com"
     team_id: int = 141

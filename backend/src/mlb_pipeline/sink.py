@@ -33,7 +33,7 @@ def is_transient(exc: BaseException) -> bool:
 
 class PitchSink(Protocol):
     def upsert_pitches(self, pitches: Sequence[PitchEvent]) -> None: ...
-    def upsert_alerts(self, alerts: Sequence[PitchAlert]) -> None: ...
+    def upsert_alerts(self, alerts: Sequence[PitchAlert]) -> list[tuple[int, PitchAlert]]: ...
 
 
 class SupabaseSink:
@@ -44,8 +44,26 @@ class SupabaseSink:
     def upsert_pitches(self, pitches: Sequence[PitchEvent]) -> None:
         self._upsert(PITCHES_TABLE, [p.to_row() for p in pitches])
 
-    def upsert_alerts(self, alerts: Sequence[PitchAlert]) -> None:
+    def upsert_alerts(self, alerts: Sequence[PitchAlert]) -> list[tuple[int, PitchAlert]]:
+        """Upsert alerts; returns ``(id, alert)`` only for those that did not exist before this call."""
+        if not alerts:
+            return []
+        ids = [a.unique_id for a in alerts]
+        existing = {row["unique_id"] for row in self._select_alerts(ids)}
         self._upsert(ALERTS_TABLE, [a.to_row() for a in alerts])
+        new = {a.unique_id: a for a in alerts if a.unique_id not in existing}
+        if not new:
+            return []
+        id_by_unique = {row["unique_id"]: int(row["id"]) for row in self._select_alerts(list(new))}
+        return [(id_by_unique[uid], alert) for uid, alert in new.items() if uid in id_by_unique]
+
+    def _select_alerts(self, unique_ids: list[str]) -> list[dict[str, Any]]:
+        for attempt in backoff("supabase.select.alerts", attempts=self._attempts, retry_if=is_transient):
+            with attempt:
+                response = (
+                    self._client.table(ALERTS_TABLE).select("id,unique_id").in_("unique_id", unique_ids).execute()
+                )
+        return list(response.data or [])
 
     def recent_pitches(self, since: timedelta, limit: int = 5000) -> list[dict[str, Any]]:
         """Pitches from the recent past, oldest first, for warming the fatigue detector."""
