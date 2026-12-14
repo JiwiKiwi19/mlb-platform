@@ -4,7 +4,7 @@
 // presentational component, so pages stay server components.
 // The velocity chart lives in live-velocity-chart.tsx so pages without it don't ship recharts.
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Activity, Gauge, Hash, Target, TrendingUp, Zap } from "lucide-react";
 import { MetricCard } from "@/components/metric-card";
 import { MetaItem } from "@/components/page-header";
@@ -90,22 +90,28 @@ export function PitcherView({
   );
 }
 
-export function StrikeZoneView(props: PitcherViewProps) {
+/** Strike zone and pitch log for one pitcher, sharing a selected pitch. */
+function PitcherZone({ group }: { group: PitcherGroup }) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Forget a pitch that has dropped out of the window.
+  if (selectedId !== null && !group.pitches.some((p) => p.unique_id === selectedId)) setSelectedId(null);
+
   return (
-    <PitcherView {...props}>
-      {(group) => (
-        <section className="grid gap-6 lg:grid-cols-5">
-          <div className="rounded-xl border border-border bg-card p-6 shadow-card lg:col-span-2">
-            <StrikeZone pitches={group.pitches} />
-          </div>
-          <div className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-card lg:col-span-3">
-            <h2 className="font-display mb-4 text-xl font-semibold">{group.name}</h2>
-            <PitchTable pitches={group.pitches} showPitcher={false} />
-          </div>
-        </section>
-      )}
-    </PitcherView>
+    <section className="grid gap-6 lg:grid-cols-5">
+      <div className="rounded-xl border border-border bg-card p-6 shadow-card lg:col-span-2">
+        <StrikeZone pitches={group.pitches} selectedId={selectedId} onSelect={setSelectedId} />
+      </div>
+      <div className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-card lg:col-span-3">
+        <h2 className="font-display mb-4 text-xl font-semibold">{group.name}</h2>
+        <PitchTable pitches={group.pitches} showPitcher={false} selectedId={selectedId} />
+      </div>
+    </section>
   );
+}
+
+export function StrikeZoneView(props: PitcherViewProps) {
+  // Keyed so switching pitcher clears the selection.
+  return <PitcherView {...props}>{(group) => <PitcherZone key={group.key} group={group} />}</PitcherView>;
 }
 
 export function OverviewMetrics() {
