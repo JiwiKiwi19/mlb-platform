@@ -16,7 +16,7 @@ export default function Overview() {
       <PageHeader
         eyebrow={`Game Day · ${process.env.NEXT_PUBLIC_TEAM_ABBREVIATION ?? "TOR"} Live Feed`}
         title="Live Pitch Intelligence"
-        description="Real-time Statcast feed processed through the streaming pipeline. Every pitch, classified and scored within a second of release."
+        description="Real-time pitch feed processed through the streaming pipeline. Every pitch, classified and scored within a second of release."
         meta={
           <>
             <MetaItem label="Topic" value="live-pitches" />

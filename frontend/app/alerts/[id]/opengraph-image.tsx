@@ -32,7 +32,7 @@ export default async function Image({ params }: { params: { id: string } }) {
 
   const footer = (
     <div style={{ display: "flex", fontSize: 28, color: "#94a3b8" }}>
-      {replay ? "Statcast - Replay of a past game" : "Statcast - Live MLB Pitch Analytics"}
+      {replay ? "VeloWatch - Replay of a past game" : "VeloWatch - Live MLB Pitch Analytics"}
     </div>
   );
 

@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   metadataBase: process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL) : undefined,
-  title: "Statcast — Live MLB Pitch Analytics",
+  title: "VeloWatch — Live MLB Pitch Analytics",
   description: "Real-time MLB pitch tracking, velocity analytics and strike-zone intelligence.",
 };
 
@@ -42,6 +42,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     </div>
                   </header>
                   <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+                  <footer className="border-t border-border px-4 py-4 text-center text-xs text-muted-foreground">
+                    Unofficial fan project. Not affiliated with or endorsed by MLB or the Toronto Blue Jays. Data from
+                    the MLB Stats API.
+                  </footer>
                 </div>
               </div>
             </SidebarProvider>

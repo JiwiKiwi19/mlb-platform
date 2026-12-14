@@ -1,4 +1,4 @@
-# ⚾ MLB StatCast Live Analytics Platform
+# ⚾ VeloWatch: Live MLB Pitch Analytics
 
 > Event-driven, real-time MLB pitch intelligence — MLB Stats API → Kafka (Redpanda) → Python intelligence engine → Supabase → Next.js live dashboard.
 
