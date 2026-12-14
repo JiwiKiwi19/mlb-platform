@@ -26,7 +26,7 @@ simulator (optional) ───────┘    (3 partitions,              •
 | Producer  | Follows the team's schedule (yesterday + today, ET). Idles when no game is live; polls every live game's feed (doubleheaders included) and publishes each new pitch once.           |
 | Consumer  | Validates each message against the `PitchEvent` contract, batch-upserts to Supabase, runs the fatigue detector, then commits offsets. Invalid messages go to the dead-letter topic. |
 | Simulator | Synthetic pitches with chaos-injected fatigue episodes, for demos and local development.                                                                                           |
-| Dashboard | Server-renders the latest 50 pitches, then keeps them live over a single Supabase Realtime channel shared by every widget.                                                          |
+| Dashboard | Server-renders the latest 500 pitches, then keeps them live over a single Supabase Realtime channel shared by every widget.                                                          |
 
 ---
 

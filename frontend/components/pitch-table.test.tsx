@@ -9,6 +9,13 @@ describe("PitchTable", () => {
     expect(screen.getByText(/waiting for stream data/i)).toBeInTheDocument();
   });
 
+  it("scrolls inside a focusable, labelled region", () => {
+    render(<PitchTable pitches={[makePitch()]} />);
+    const region = screen.getByRole("region", { name: "Pitch log" });
+    expect(region).toHaveClass("max-h-128", "overflow-auto");
+    expect(region).toHaveAttribute("tabindex", "0");
+  });
+
   it("renders one row per pitch with formatted values", () => {
     render(
       <PitchTable
