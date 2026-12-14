@@ -62,6 +62,50 @@ export function mergePitches(current: Pitch[], incoming: readonly Pitch[], limit
 
 export const isInZone = (p: Pick<Pitch, "zone_eval">) => p.zone_eval === "IN ZONE";
 
+const FASTBALL_TYPES: ReadonlySet<string> = new Set([
+  "Four-Seam Fastball",
+  "Fastball",
+  "Sinker",
+  "Two-Seam Fastball",
+  "Cutter",
+]);
+
+/** Every known type that isn't a fastball counts as offspeed; "Unknown" is in neither group. */
+export function pitchGroup(type: string): "fastball" | "offspeed" | null {
+  if (type === "Unknown") return null;
+  return FASTBALL_TYPES.has(type) ? "fastball" : "offspeed";
+}
+
+export type PitchFilters = {
+  group: "all" | "fastball" | "offspeed";
+  /** By plate location, not the umpire's call. */
+  zone: "all" | "in" | "out";
+  sort: "newest" | "velocity-desc" | "velocity-asc";
+};
+
+export const DEFAULT_FILTERS: PitchFilters = { group: "all", zone: "all", sort: "newest" };
+
+const ZONE_FILTERS = { in: "IN ZONE", out: "OUT OF ZONE" } as const;
+
+/** Keeps the input's order. */
+export function filterPitches(pitches: readonly Pitch[], { group, zone }: PitchFilters): Pitch[] {
+  return pitches.filter(
+    (p) =>
+      (group === "all" || pitchGroup(p.pitch_type) === group) && (zone === "all" || p.zone_eval === ZONE_FILTERS[zone]),
+  );
+}
+
+/** Input is newest-first, so the stable sort leaves ties newest first. Unmeasured speeds go last. */
+export function sortPitches(pitches: readonly Pitch[], sort: PitchFilters["sort"]): Pitch[] {
+  if (sort === "newest") return [...pitches];
+  const direction = sort === "velocity-asc" ? 1 : -1;
+  return [...pitches].sort((a, b) => {
+    if (a.speed_mph === null || b.speed_mph === null)
+      return Number(a.speed_mph === null) - Number(b.speed_mph === null);
+    return (a.speed_mph - b.speed_mph) * direction;
+  });
+}
+
 export function computeStats(pitches: readonly Pitch[]): PitchStats {
   let max = 0;
   let sum = 0;

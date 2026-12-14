@@ -1,16 +1,21 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { StrikeZone } from "@/components/strike-zone";
+import { StrikeZone, type StrikeZoneProps } from "@/components/strike-zone";
+import { pitchNumbers } from "@/lib/pitchers";
 import type { Pitch } from "@/lib/types";
 import { makePitch } from "@/test/factories";
 
-function Selectable({ pitches }: { pitches: Pitch[] }) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  return <StrikeZone pitches={pitches} selectedId={selectedId} onSelect={setSelectedId} />;
+function Zone(props: Omit<StrikeZoneProps, "pitchNumbers" | "pitches"> & { pitches: Pitch[] }) {
+  return <StrikeZone {...props} pitchNumbers={pitchNumbers(props.pitches)} />;
 }
 
-const slider = () => makePitch({ pitch_type: "Slider", speed_mph: null, inning: 3, zone_eval: "OUT OF ZONE" });
+function Selectable({ pitches, order }: { pitches: Pitch[]; order?: string[] }) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  return <Zone pitches={pitches} order={order} selectedId={selectedId} onSelect={setSelectedId} />;
+}
+
+const slider = () => makePitch({ pitch_type: "Slider", speed_mph: null, zone_eval: "OUT OF ZONE" });
 const fastball = () => makePitch({ speed_mph: 97.24, zone_x: 0.5 });
 const dot = (name: RegExp) => screen.getByRole("button", { name });
 const popup = () => screen.queryByRole("dialog", { name: "Pitch details" });
@@ -19,7 +24,7 @@ describe("StrikeZone", () => {
   it("highlights the first (newest) pitch and fades the rest", () => {
     const newest = makePitch({ zone_x: 0.5, zone_z: 3.0 });
     const older = makePitch({ zone_x: -0.5, zone_z: 2.0 });
-    render(<StrikeZone pitches={[newest, older]} />);
+    render(<Zone pitches={[newest, older]} />);
 
     const latest = screen.getByTestId("latest-pitch-dot");
     const history = screen.getAllByTestId("pitch-dot");
@@ -30,27 +35,27 @@ describe("StrikeZone", () => {
   });
 
   it("colours strikes and balls differently", () => {
-    render(<StrikeZone pitches={[makePitch({ zone_eval: "IN ZONE" }), makePitch({ zone_eval: "OUT OF ZONE" })]} />);
+    render(<Zone pitches={[makePitch({ zone_eval: "IN ZONE" }), makePitch({ zone_eval: "OUT OF ZONE" })]} />);
     expect(screen.getByTestId("latest-pitch-dot").getAttribute("fill")).not.toBe(
       screen.getByTestId("pitch-dot").getAttribute("fill"),
     );
   });
 
   it("skips pitches without a location instead of plotting them at the origin", () => {
-    render(<StrikeZone pitches={[makePitch({ zone_x: null }), makePitch({ zone_z: null }), makePitch()]} />);
+    render(<Zone pitches={[makePitch({ zone_x: null }), makePitch({ zone_z: null }), makePitch()]} />);
     expect(screen.queryByTestId("latest-pitch-dot")).not.toBeInTheDocument();
     expect(screen.getAllByTestId("pitch-dot")).toHaveLength(1);
   });
 
   it("renders an empty zone", () => {
-    render(<StrikeZone pitches={[]} />);
+    render(<Zone pitches={[]} />);
     expect(screen.getByRole("img", { name: /0 pitch locations/ })).toBeInTheDocument();
   });
 });
 
 describe("StrikeZone selection", () => {
   it("has no buttons without onSelect", () => {
-    render(<StrikeZone pitches={[makePitch()]} />);
+    render(<Zone pitches={[makePitch()]} />);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
@@ -63,8 +68,8 @@ describe("StrikeZone selection", () => {
     render(<Selectable pitches={[fastball(), slider()]} />);
     expect(popup()).not.toBeInTheDocument();
 
-    fireEvent.click(dot(/^Slider, -- mph, inning 3, OUT OF ZONE$/));
-    expect(popup()).toHaveTextContent("-- mphSliderInning 3 · OUT OF ZONE");
+    fireEvent.click(dot(/^Slider, -- mph, Pitch #1, OUT OF ZONE$/));
+    expect(popup()).toHaveTextContent("-- mphSliderPitch #1 · OUT OF ZONE");
     expect(dot(/^Slider/)).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("selected-pitch-marker")).toBeInTheDocument();
 
@@ -101,6 +106,20 @@ describe("StrikeZone selection", () => {
     expect(popup()).toHaveTextContent("Slider");
     fireEvent.keyDown(older, { key: " " });
     expect(popup()).not.toBeInTheDocument();
+  });
+
+  it("follows the given order with the arrow keys", () => {
+    const [newest, older] = [fastball(), slider()];
+    render(<Selectable pitches={[newest, older]} order={[older.unique_id, newest.unique_id]} />);
+    expect(dot(/^Slider/)).toHaveAttribute("tabindex", "0");
+
+    dot(/^Slider/).focus();
+    fireEvent.keyDown(dot(/^Slider/), { key: "ArrowDown" });
+    expect(dot(/97\.2/)).toHaveFocus();
+    fireEvent.keyDown(dot(/97\.2/), { key: "Home" });
+    expect(dot(/^Slider/)).toHaveFocus();
+    // The latest highlight still means the newest pitch.
+    expect(screen.getByTestId("latest-pitch-dot").closest("g")).toBe(dot(/97\.2/));
   });
 
   it("returns focus to the dot when the close button is used", () => {

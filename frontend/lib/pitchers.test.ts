@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupPitchers, latestGamePitches } from "@/lib/pitchers";
+import { groupPitchers, latestGamePitches, pitchNumbers } from "@/lib/pitchers";
 import { makePitch } from "@/test/factories";
 
 const scherzer = { pitcher_id: "1", pitcher_full_name: "Max Scherzer" };
@@ -34,5 +34,26 @@ describe("groupPitchers", () => {
     const current = makePitch({ unique_id: "replay:bbbb:1_0_1" });
     expect(latestGamePitches([current, earlier, original])).toEqual([current]);
     expect(latestGamePitches([original, current])).toEqual([original]);
+  });
+});
+
+describe("pitchNumbers", () => {
+  it("counts each pitcher's pitches from 1, oldest first", () => {
+    // Newest first.
+    const pitches = [makePitch(scherzer), makePitch(fluharty), makePitch(scherzer)];
+    const numbers = pitchNumbers(pitches);
+    expect(pitches.map((p) => numbers.get(p.unique_id))).toEqual([2, 1, 1]);
+  });
+
+  it("restarts for another game and for each replay run", () => {
+    const pitches = [
+      makePitch({ unique_id: "replay:bbbb:1_0_1", ...scherzer }),
+      makePitch({ unique_id: "replay:aaaa:1_0_2", ...scherzer }),
+      makePitch({ unique_id: "replay:aaaa:1_0_1", ...scherzer }),
+      makePitch({ game_id: 2, ...scherzer }),
+      makePitch({ unique_id: "1_0_1", ...scherzer }),
+    ];
+    const numbers = pitchNumbers(pitches);
+    expect(pitches.map((p) => numbers.get(p.unique_id))).toEqual([1, 2, 1, 1, 1]);
   });
 });

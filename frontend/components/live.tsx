@@ -8,16 +8,19 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Activity, Gauge, Hash, Target, TrendingUp, Zap } from "lucide-react";
 import { MetricCard } from "@/components/metric-card";
 import { MetaItem } from "@/components/page-header";
+import { PitchControls } from "@/components/pitch-controls";
 import { PitcherPicker } from "@/components/pitcher-picker";
 import { PitchTable } from "@/components/pitch-table";
 import { StrikeZone } from "@/components/strike-zone";
 import { useLivePitches } from "@/components/providers/live-pitches-provider";
-import { computeStats } from "@/lib/pitches";
-import { groupPitchers, latestGamePitches, type PitcherGroup } from "@/lib/pitchers";
+import { DEFAULT_FILTERS, computeStats, filterPitches, sortPitches } from "@/lib/pitches";
+import { groupPitchers, latestGamePitches, pitchNumbers, type PitcherGroup } from "@/lib/pitchers";
 import type { PitchStats } from "@/lib/types";
 
 export function LivePitchTable() {
-  return <PitchTable pitches={useLivePitches().pitches} />;
+  const { pitches } = useLivePitches();
+  const numbers = useMemo(() => pitchNumbers(pitches), [pitches]);
+  return <PitchTable pitches={pitches} pitchNumbers={numbers} />;
 }
 
 const mph = (v: number) => v.toFixed(1);
@@ -90,27 +93,63 @@ export function PitcherView({
   );
 }
 
-/** Strike zone and pitch log for one pitcher, sharing a selected pitch. */
+/** Strike zone and pitch log for one pitcher, sharing filters and a selected pitch. */
 function PitcherZone({ group }: { group: PitcherGroup }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  // Forget a pitch that has dropped out of the window.
-  if (selectedId !== null && !group.pitches.some((p) => p.unique_id === selectedId)) setSelectedId(null);
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  // Numbered from all the pitcher's pitches, not just the ones shown.
+  const numbers = useMemo(() => pitchNumbers(group.pitches), [group.pitches]);
+  // `shown` stays newest first, so the zone's "latest" highlight keeps its meaning under any sort.
+  const shown = useMemo(() => filterPitches(group.pitches, filters), [group.pitches, filters]);
+  const sorted = useMemo(() => sortPitches(shown, filters.sort), [shown, filters.sort]);
+  const order = useMemo(() => sorted.map((p) => p.unique_id), [sorted]);
+  // Forget a pitch that has been filtered out or dropped out of the window.
+  if (selectedId !== null && !shown.some((p) => p.unique_id === selectedId)) setSelectedId(null);
 
   return (
-    <section className="grid gap-6 lg:grid-cols-5">
-      <div className="rounded-xl border border-border bg-card p-6 shadow-card lg:col-span-2">
-        <StrikeZone pitches={group.pitches} selectedId={selectedId} onSelect={setSelectedId} />
-      </div>
-      <div className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-card lg:col-span-3">
-        <h2 className="font-display mb-4 text-xl font-semibold">{group.name}</h2>
-        <PitchTable pitches={group.pitches} showPitcher={false} selectedId={selectedId} />
-      </div>
-    </section>
+    <>
+      <PitchControls filters={filters} onChange={setFilters} shown={shown.length} total={group.pitches.length} />
+      <section className="grid gap-6 lg:grid-cols-5">
+        <div className="rounded-xl border border-border bg-card p-6 shadow-card lg:col-span-2">
+          <StrikeZone
+            pitches={shown}
+            pitchNumbers={numbers}
+            order={order}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+          />
+        </div>
+        <div className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-card lg:col-span-3">
+          <h2 className="font-display mb-4 text-xl font-semibold">{group.name}</h2>
+          {sorted.length === 0 ? (
+            <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">
+              <p>No pitches match these filters.</p>
+              <button
+                type="button"
+                onClick={() => setFilters({ ...DEFAULT_FILTERS, sort: filters.sort })}
+                className="mt-2 cursor-pointer rounded-md px-2 py-1 text-sm text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Reset filters
+              </button>
+            </div>
+          ) : (
+            // Keyed so changing a control starts the log from the top again.
+            <PitchTable
+              key={Object.values(filters).join()}
+              pitches={sorted}
+              pitchNumbers={numbers}
+              showPitcher={false}
+              selectedId={selectedId}
+            />
+          )}
+        </div>
+      </section>
+    </>
   );
 }
 
 export function StrikeZoneView(props: PitcherViewProps) {
-  // Keyed so switching pitcher clears the selection.
+  // Keyed so switching pitcher clears the selection and filters.
   return <PitcherView {...props}>{(group) => <PitcherZone key={group.key} group={group} />}</PitcherView>;
 }
 
