@@ -43,6 +43,14 @@ describe("AlertList", () => {
     expect(second.queryByText(/baseline/)).not.toBeInTheDocument();
   });
 
+  it("badges replayed alerts only", () => {
+    render(<AlertList alerts={[makeAlert({ pitch_unique_id: "replay:ab12:1_0_1" }), makeAlert()]} />);
+
+    const [replayed, live] = screen.getAllByRole("listitem");
+    expect(within(replayed).getByText("Replay")).toBeInTheDocument();
+    expect(within(live).queryByText("Replay")).not.toBeInTheDocument();
+  });
+
   it("shows a spike delta with an explicit plus sign and no destructive color", () => {
     render(
       <AlertList

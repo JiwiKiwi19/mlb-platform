@@ -98,6 +98,13 @@ export function computeAlertStats(alerts: readonly PitchAlert[]): AlertStats {
   };
 }
 
+/** unique_id prefix of pitches re-published from a finished game by the backend's replay command. */
+export const REPLAY_PREFIX = "replay:";
+
+export function isReplay(alert: Pick<PitchAlert, "pitch_unique_id">): boolean {
+  return alert.pitch_unique_id?.startsWith(REPLAY_PREFIX) ?? false;
+}
+
 /** Parse a route param into a positive integer id, or null when it is not one. */
 export function parseAlertId(raw: string): number | null {
   if (!/^\d+$/.test(raw)) return null;
@@ -107,7 +114,8 @@ export function parseAlertId(raw: string): number | null {
 
 /** Share headline, e.g. "Kevin Gausman: Four-Seam Fastball down 1.8 mph (95.0 to 93.2)". */
 export function alertHeadline(alert: PitchAlert): string {
-  const who = alert.pitcher_name ?? `Pitcher ${alert.pitcher_id}`;
+  const name = alert.pitcher_name ?? `Pitcher ${alert.pitcher_id}`;
+  const who = isReplay(alert) ? `Replay: ${name}` : name;
   const pitch = alert.pitch_type ? `${alert.pitch_type} ` : "Velocity ";
   if (alert.delta_mph === null) return `${who}: ${alert.alert_type}`;
   const drop = `${pitch}${alert.delta_mph < 0 ? "down" : "up"} ${Math.abs(alert.delta_mph).toFixed(1)} mph`;

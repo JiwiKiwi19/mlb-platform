@@ -1,6 +1,8 @@
 import { memo } from "react";
 import Link from "next/link";
 import { AlertTriangle, Flame, Info } from "lucide-react";
+import { ReplayBadge } from "@/components/replay-badge";
+import { isReplay } from "@/lib/alerts";
 import { formatPitchTime } from "@/lib/pitches";
 import type { PitchAlert } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -30,6 +32,7 @@ const AlertItem = memo(function AlertItem({ alert }: { alert: PitchAlert }) {
           >
             {label}
           </span>
+          {isReplay(alert) && <ReplayBadge />}
           {alert.pitch_type && (
             <span className="rounded-md border border-border bg-secondary/50 px-2 py-0.5 text-xs">
               {alert.pitch_type}

@@ -5,6 +5,7 @@ import { ConnectionBadge } from "@/components/connection-badge";
 import { AlertsBell } from "@/components/live-alerts";
 import { LiveAlertsProvider } from "@/components/providers/live-alerts-provider";
 import { LivePitchesProvider } from "@/components/providers/live-pitches-provider";
+import { ReplayIndicator } from "@/components/replay-indicator";
 import { fetchRecentAlerts, fetchRecentPitches } from "@/lib/supabase/server";
 import "./globals.css";
 
@@ -35,6 +36,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     <div className="hidden h-5 w-px bg-border md:block" />
                     <div className="flex-1" />
                     <div className="flex items-center gap-2">
+                      <ReplayIndicator />
                       <ConnectionBadge className="hidden rounded-md border border-border bg-secondary/40 px-2.5 py-1 sm:inline-flex" />
                       <AlertsBell />
                     </div>
