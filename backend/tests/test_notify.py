@@ -51,7 +51,7 @@ def test_payload_shape_and_link(post):
     assert embed["title"] == "Kevin Gausman: Four-Seam Fastball down 1.8 mph (95.0 to 93.2)"
     assert embed["description"] == "Four-Seam Fastball velo down 1.8 mph (95.0 → 93.2)"
     assert embed["url"] == "https://site.example/alerts/42"
-    assert embed["footer"] == {"text": "Statcast"}
+    assert embed["footer"] == {"text": "VeloWatch"}
     assert embed["color"] == 0xE74C3C
 
 
@@ -161,6 +161,6 @@ def test_replay_alerts_are_labelled(post):
 
     replayed, live = (c.kwargs["json"]["embeds"][0] for c in post.call_args_list)
     assert replayed["title"] == f"[Replay] {headline(alert)}"
-    assert replayed["footer"] == {"text": "Statcast - Replay of a past game"}
-    assert live["footer"] == {"text": "Statcast"}
+    assert replayed["footer"] == {"text": "VeloWatch - Replay of a past game"}
+    assert live["footer"] == {"text": "VeloWatch"}
     assert not live["title"].startswith("[Replay]")

@@ -47,7 +47,7 @@ class DiscordNotifier:
             "title": f"[Replay] {headline(alert)}" if replay else headline(alert),
             "description": alert.message,
             "color": _COLORS[alert.severity],
-            "footer": {"text": "Statcast - Replay of a past game" if replay else "Statcast"},
+            "footer": {"text": "VeloWatch - Replay of a past game" if replay else "VeloWatch"},
         }
         if self._site_url:
             embed["url"] = f"{self._site_url}/alerts/{alert_id}"
