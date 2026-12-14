@@ -11,11 +11,13 @@ const PitchRow = memo(function PitchRow({
   number,
   showPitcher,
   selected,
+  onSelect,
 }: {
   pitch: Pitch;
   number: number | undefined;
   showPitcher: boolean;
   selected: boolean;
+  onSelect?: (id: string | null) => void;
 }) {
   const hot = (pitch.speed_mph ?? 0) >= HOT_VELOCITY_MPH;
   const inZone = isInZone(pitch);
@@ -23,12 +25,28 @@ const PitchRow = memo(function PitchRow({
   return (
     <tr
       aria-current={selected ? "true" : undefined}
+      // Also receives the clicks of the button in the first cell, including its Enter and Space.
+      onClick={onSelect && (() => onSelect(selected ? null : pitch.unique_id))}
       className={cn(
         "border-b border-border/60 last:border-0 transition-colors hover:bg-secondary/30",
+        onSelect && "group cursor-pointer hover:bg-secondary/60",
         selected && "bg-accent/15 hover:bg-accent/20 [&>td:first-child]:shadow-[inset_3px_0_0_var(--accent)]",
       )}
     >
-      <td className="px-4 py-3 text-right font-mono tabular-nums text-muted-foreground">{number ?? "--"}</td>
+      <td className="px-4 py-3 text-right font-mono tabular-nums text-muted-foreground">
+        {onSelect ? (
+          <button
+            type="button"
+            aria-label={`Show pitch #${number ?? "--"} on the plot`}
+            aria-pressed={selected}
+            className="cursor-pointer rounded-sm px-1 underline-offset-4 group-hover:text-foreground group-hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {number ?? "--"}
+          </button>
+        ) : (
+          (number ?? "--")
+        )}
+      </td>
       <td className="px-4 py-3 font-mono text-xs tabular-nums text-muted-foreground">
         <time dateTime={pitch.timestamp ?? pitch.created_at}>
           {formatPitchTime(pitch.timestamp ?? pitch.created_at)}
@@ -62,6 +80,7 @@ export function PitchTable({
   pitchNumbers,
   showPitcher = true,
   selectedId,
+  onSelect,
 }: {
   pitches: readonly Pitch[];
   /** unique_id → the pitcher's pitch number. */
@@ -69,6 +88,8 @@ export function PitchTable({
   showPitcher?: boolean;
   /** unique_id of the row to highlight and scroll to. */
   selectedId?: string | null;
+  /** Makes the rows selectable; must be stable so rows stay memoised. */
+  onSelect?: (id: string | null) => void;
 }) {
   const regionRef = useRef<HTMLDivElement>(null);
 
@@ -123,6 +144,7 @@ export function PitchTable({
               number={pitchNumbers.get(p.unique_id)}
               showPitcher={showPitcher}
               selected={p.unique_id === selectedId}
+              onSelect={onSelect}
             />
           ))}
         </tbody>

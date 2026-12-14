@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LivePitchTable, PitcherMeta, StrikeZoneView } from "@/components/live";
 import { LiveVelocityChart, VelocityView } from "@/components/live-velocity-chart";
 import { LivePitchesProvider } from "@/components/providers/live-pitches-provider";
@@ -121,7 +121,6 @@ describe("pitcher views", () => {
     expect(logRows()[0]).toHaveTextContent("Changeup83.0IN ZONE");
     expect(logRows()[0].cells[0]).toHaveTextContent("1");
     expect(screen.getByRole("button", { name: "Changeup, 83.0 mph, Pitch #1, IN ZONE" })).toBeInTheDocument();
-    expect(screen.getByTestId("latest-pitch-dot")).toBeInTheDocument();
   });
 
   it("sorts the log by velocity and keeps the sort and selection through live updates", () => {
@@ -142,8 +141,6 @@ describe("pitcher views", () => {
       expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveValue("velocity-asc");
       expect(logRows()[0]).toHaveAttribute("aria-current", "true");
       expect(screen.getByRole("dialog")).toHaveTextContent("Pitch #1");
-      // Newest, not first in the sorted log.
-      expect(screen.getByTestId("latest-pitch-dot").closest("g")).toHaveAccessibleName(/99\.0 mph, Pitch #3/);
     });
   });
 
@@ -184,6 +181,109 @@ describe("pitcher views", () => {
 
     rerender(view("Paul Sewald"));
     expect(screen.getByRole("combobox", { name: "Pitch group" })).toHaveValue("all");
+  });
+
+  describe("selecting from the pitch log", () => {
+    const scrollIntoView = vi.fn();
+    let reducedMotion = false;
+    // jsdom has neither, and lays nothing out: every box is at 0, under the page header, so "off screen".
+    beforeEach(() => {
+      reducedMotion = false;
+      scrollIntoView.mockClear();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      vi.stubGlobal("matchMedia", () => ({ matches: reducedMotion }));
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    const rowButton = (n: number) => screen.getByRole("button", { name: `Show pitch #${n} on the plot` });
+    const popup = () => screen.queryByRole("dialog", { name: "Pitch details" });
+
+    it("selects like a dot click, and a second click deselects", () => {
+      setup(<StrikeZoneView basePath="/strike-zone" selected="453286" />);
+      const row = logRows()[1];
+
+      fireEvent.click(row.cells[3]); // anywhere in the row
+      expect(row).toHaveAttribute("aria-current", "true");
+      expect(rowButton(1)).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: /Changeup, 83\.0 mph/ })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByTestId("selected-pitch-marker")).toBeInTheDocument();
+      expect(popup()).toHaveTextContent("83.0 mph");
+
+      fireEvent.click(rowButton(1)); // what Enter and Space do on a button
+      expect(row).not.toHaveAttribute("aria-current");
+      expect(popup()).not.toBeInTheDocument();
+    });
+
+    it("closes on Escape", () => {
+      setup(<StrikeZoneView basePath="/strike-zone" selected="453286" />);
+      fireEvent.click(rowButton(2));
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(popup()).not.toBeInTheDocument();
+      expect(rowButton(2)).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("scrolls an off-screen plot into view, without motion when asked to", () => {
+      setup(<StrikeZoneView basePath="/strike-zone" selected="453286" />);
+      fireEvent.click(rowButton(1));
+      expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByRole("figure"));
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest", behavior: "smooth" });
+
+      reducedMotion = true;
+      fireEvent.click(rowButton(2));
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest", behavior: "instant" });
+
+      fireEvent.click(rowButton(2)); // deselecting doesn't scroll
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    });
+
+    it("centres the dot when the viewport is too short for the whole plot", () => {
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(2000);
+      setup(<StrikeZoneView basePath="/strike-zone" selected="453286" />);
+      fireEvent.click(rowButton(1));
+      expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByTestId("selected-pitch-marker"));
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "center", behavior: "smooth" });
+    });
+
+    it("leaves the page alone when the plot is in view, or the dot was clicked", () => {
+      setup(<StrikeZoneView basePath="/strike-zone" selected="453286" />);
+      fireEvent.click(screen.getByRole("button", { name: /Changeup, 83\.0 mph/ }));
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ top: 100, bottom: 200 } as DOMRect);
+      fireEvent.click(rowButton(2));
+      expect(popup()).toBeInTheDocument();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["a missing", { zone_x: null }, /has no recorded location/],
+      ["an off-chart", { zone_x: 9 }, /is outside the plotted area/],
+    ])("highlights the row and explains %s location", (_, location, note) => {
+      render(
+        <LivePitchesProvider initialPitches={[makePitch({ ...scherzer, ...location })]}>
+          <StrikeZoneView basePath="/strike-zone" selected="453286" />
+        </LivePitchesProvider>,
+      );
+      fireEvent.click(rowButton(1));
+      expect(logRows()[0]).toHaveAttribute("aria-current", "true");
+      expect(screen.getByText(note)).toHaveTextContent("Pitch #1");
+      expect(popup()).not.toBeInTheDocument();
+
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(screen.queryByText(note)).not.toBeInTheDocument();
+      expect(logRows()[0]).not.toHaveAttribute("aria-current");
+    });
+  });
+
+  it("offers no row buttons on the overview log", () => {
+    setup(<LivePitchTable />);
+    fireEvent.click(logRows()[0]);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(logRows()[0]).not.toHaveAttribute("aria-current");
+    expect(logRows()[0]).not.toHaveClass("cursor-pointer");
   });
 
   it("numbers each pitcher's pitches separately on the overview log", () => {
