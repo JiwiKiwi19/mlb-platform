@@ -1,15 +1,25 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { X } from "lucide-react";
 import { isInZone } from "@/lib/pitches";
 import type { Pitch } from "@/lib/types";
 
-type PitchDot = Pick<Pitch, "unique_id" | "zone_x" | "zone_z" | "zone_eval">;
+type PitchDot = Pick<Pitch, "unique_id" | "zone_x" | "zone_z" | "zone_eval" | "pitch_type" | "speed_mph" | "inning">;
 
 export interface StrikeZoneProps {
   /** Newest first. The first entry is highlighted as the latest pitch. */
   pitches: readonly PitchDot[];
+  /** unique_id of the selected pitch. */
+  selectedId?: string | null;
+  /** Makes the dots selectable; without it the zone is a static image. */
+  onSelect?: (id: string | null) => void;
 }
 
 const W = 300;
 const H = 320;
+// Radius of the invisible tap target around each dot, in viewBox units.
+const HIT_R = 14;
 
 // Rule-book zone in feet (catcher's view); mirrors backend mlb_pipeline/zone.py.
 const STRIKE_X_MIN = -0.83;
@@ -36,61 +46,221 @@ const SZ_BOTTOM = mapZ(STRIKE_Z_MIN);
 const hasLocation = (p: PitchDot): p is PitchDot & { zone_x: number; zone_z: number } =>
   p.zone_x !== null && p.zone_z !== null;
 
-export function StrikeZone({ pitches }: StrikeZoneProps) {
-  const [latest, ...history] = pitches;
+const speedText = (p: PitchDot) => `${p.speed_mph !== null ? p.speed_mph.toFixed(1) : "--"} mph`;
+const zoneColor = (p: PitchDot) => (isInZone(p) ? STRIKE_COLOR : BALL_COLOR);
+// Wild pitches fall outside the drawing and would be clipped, leaving an invisible button.
+const isVisible = (p: { zone_x: number; zone_z: number }) =>
+  Math.abs(mapX(p.zone_x) - W / 2) <= W / 2 && Math.abs(mapZ(p.zone_z) - H / 2) <= H / 2;
+const percent = (value: number, size: number) => (value / size) * 100;
+
+export function StrikeZone({ pitches, selectedId, onSelect }: StrikeZoneProps) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const hintId = useId();
+  const [focusId, setFocusId] = useState<string | null>(null);
+
+  const latestId = pitches[0]?.unique_id;
+  // Oldest first: newer dots sit on top, and arriving pitches don't reorder the existing nodes.
+  const dots = pitches.filter(hasLocation).filter(isVisible).reverse();
+  const selected = onSelect ? dots.find((p) => p.unique_id === selectedId) : undefined;
+  // Roving tabindex: the whole zone is a single tab stop.
+  const tabId = (dots.find((p) => p.unique_id === focusId) ?? selected ?? dots[dots.length - 1])?.unique_id;
+
+  const focusDot = (id: string) =>
+    Array.from(svgRef.current?.querySelectorAll<SVGGElement>("[data-pitch-id]") ?? [])
+      .find((el) => el.dataset.pitchId === id)
+      ?.focus();
+
+  const close = () => {
+    if (selected) focusDot(selected.unique_id);
+    onSelect?.(null);
+  };
+
+  const isOpen = selected !== undefined;
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") onSelect?.(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onSelect]);
+
+  const toggle = (id: string) => onSelect?.(id === selected?.unique_id ? null : id);
+
+  // Tap targets overlap in a crowded zone, so a pointer click goes to the nearest dot, not the topmost target.
+  const nearestId = (e: MouseEvent, fallback: string) => {
+    const box = svgRef.current?.getBoundingClientRect();
+    // Keyboard and assistive-tech clicks carry no pointer position.
+    if (!box?.width || e.detail === 0) return fallback;
+    const x = ((e.clientX - box.left) / box.width) * W;
+    const y = ((e.clientY - box.top) / box.height) * H;
+    const distance = (p: (typeof dots)[number]) => Math.hypot(mapX(p.zone_x) - x, mapZ(p.zone_z) - y);
+    // The selected dot is drawn on top, so it wins ties.
+    const candidates = selected ? [...dots, selected] : dots;
+    return candidates.reduce((best, p) => (distance(p) <= distance(best) ? p : best)).unique_id;
+  };
+
+  const onDotKeyDown = (e: KeyboardEvent, index: number) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      toggle(dots[index].unique_id);
+      return;
+    }
+    // Down/right moves to the older pitch, matching the pitch log.
+    const target = {
+      ArrowDown: index - 1,
+      ArrowRight: index - 1,
+      ArrowUp: index + 1,
+      ArrowLeft: index + 1,
+      Home: dots.length - 1,
+      End: 0,
+    }[e.key];
+    if (target === undefined) return;
+    e.preventDefault();
+    if (dots[target]) focusDot(dots[target].unique_id);
+  };
 
   return (
     <figure className="mx-auto w-full max-w-85 rounded-xl border border-border bg-card p-3.5 text-center shadow-card">
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="block w-full rounded-lg border border-border bg-secondary"
-        style={{ aspectRatio: `${W} / ${H}` }}
-        role="img"
-        aria-label={`Strike zone with ${pitches.length} pitch locations`}
-      >
-        <path
-          d={`M ${W / 2 - 24} ${H - 12} L ${W / 2 + 24} ${H - 12} L ${W / 2 + 24} ${H - 6} L ${W / 2} ${H} L ${W / 2 - 24} ${H - 6} Z`}
-          fill="#cbd5e1"
-          opacity="0.8"
-        />
-        <rect
-          x={SZ_LEFT}
-          y={SZ_TOP}
-          width={SZ_RIGHT - SZ_LEFT}
-          height={SZ_BOTTOM - SZ_TOP}
-          fill="rgba(0,102,204,0.04)"
-          stroke="rgba(0, 63, 125, 0.45)"
-          strokeWidth="2"
-          strokeDasharray="6 4"
-        />
-
-        {history.filter(hasLocation).map((p) => (
-          <circle
-            key={p.unique_id}
-            data-testid="pitch-dot"
-            cx={mapX(p.zone_x)}
-            cy={mapZ(p.zone_z)}
-            r="6"
-            fill={isInZone(p) ? STRIKE_COLOR : BALL_COLOR}
-            opacity="0.35"
+      <div className="relative">
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${W} ${H}`}
+          className="block w-full rounded-lg border border-border bg-secondary"
+          style={{ aspectRatio: `${W} / ${H}` }}
+          role={onSelect ? "group" : "img"}
+          aria-label={`Strike zone with ${pitches.length} pitch locations`}
+          aria-describedby={onSelect ? hintId : undefined}
+          onClick={() => onSelect?.(null)}
+        >
+          <path
+            d={`M ${W / 2 - 24} ${H - 12} L ${W / 2 + 24} ${H - 12} L ${W / 2 + 24} ${H - 6} L ${W / 2} ${H} L ${W / 2 - 24} ${H - 6} Z`}
+            fill="#cbd5e1"
+            opacity="0.8"
           />
-        ))}
+          <rect
+            x={SZ_LEFT}
+            y={SZ_TOP}
+            width={SZ_RIGHT - SZ_LEFT}
+            height={SZ_BOTTOM - SZ_TOP}
+            fill="rgba(0,102,204,0.04)"
+            stroke="rgba(0, 63, 125, 0.45)"
+            strokeWidth="2"
+            strokeDasharray="6 4"
+          />
 
-        {latest && hasLocation(latest) && (
-          <circle
-            data-testid="latest-pitch-dot"
-            cx={mapX(latest.zone_x)}
-            cy={mapZ(latest.zone_z)}
-            r="9"
-            fill={isInZone(latest) ? STRIKE_COLOR : BALL_COLOR}
-            stroke="#fff"
-            strokeWidth="2.5"
+          {dots.map((p, index) => {
+            const isLatest = p.unique_id === latestId;
+            return (
+              <g
+                key={p.unique_id}
+                data-pitch-id={p.unique_id}
+                className="group outline-none"
+                {...(onSelect && {
+                  role: "button",
+                  tabIndex: p.unique_id === tabId ? 0 : -1,
+                  "aria-pressed": p === selected,
+                  "aria-label": `${p.pitch_type}, ${speedText(p)}, inning ${p.inning ?? "--"}, ${p.zone_eval}`,
+                  onFocus: () => setFocusId(p.unique_id),
+                  onKeyDown: (e: KeyboardEvent) => onDotKeyDown(e, index),
+                  onClick: (e: MouseEvent) => {
+                    e.stopPropagation();
+                    toggle(nearestId(e, p.unique_id));
+                  },
+                })}
+              >
+                <circle
+                  data-testid={isLatest ? "latest-pitch-dot" : "pitch-dot"}
+                  cx={mapX(p.zone_x)}
+                  cy={mapZ(p.zone_z)}
+                  r={isLatest ? 9 : 6}
+                  fill={zoneColor(p)}
+                  {...(isLatest
+                    ? {
+                        stroke: "#fff",
+                        strokeWidth: 2.5,
+                        style: {
+                          filter: `drop-shadow(0 0 8px ${isInZone(p) ? "rgba(251,113,133,0.8)" : "rgba(96,165,250,0.8)"})`,
+                        },
+                      }
+                    : { opacity: 0.35 })}
+                />
+                {onSelect && (
+                  <circle
+                    cx={mapX(p.zone_x)}
+                    cy={mapZ(p.zone_z)}
+                    r={HIT_R}
+                    fill="transparent"
+                    strokeWidth="2"
+                    className="cursor-pointer group-focus-visible:stroke-ring"
+                  />
+                )}
+              </g>
+            );
+          })}
+
+          {selected && (
+            <g data-testid="selected-pitch-marker" className="pointer-events-none">
+              <circle
+                cx={mapX(selected.zone_x)}
+                cy={mapZ(selected.zone_z)}
+                r="8"
+                fill={zoneColor(selected)}
+                stroke="#fff"
+                strokeWidth="2.5"
+              />
+              <circle
+                cx={mapX(selected.zone_x)}
+                cy={mapZ(selected.zone_z)}
+                r="12"
+                fill="none"
+                stroke="#fff"
+                strokeWidth="2"
+              />
+            </g>
+          )}
+        </svg>
+
+        {selected && (
+          <div
+            role="dialog"
+            aria-label="Pitch details"
+            className="absolute w-max max-w-full rounded-lg border border-border bg-popover py-2 pr-1 pl-3 text-left text-xs text-popover-foreground shadow-lg"
+            // Shifting by the same percentage as `left` keeps it inside the zone at either edge;
+            // it opens below dots in the top half and above the rest.
             style={{
-              filter: `drop-shadow(0 0 8px ${isInZone(latest) ? "rgba(251,113,133,0.8)" : "rgba(96,165,250,0.8)"})`,
+              left: `${percent(mapX(selected.zone_x), W)}%`,
+              top: `${percent(mapZ(selected.zone_z), H)}%`,
+              transform: `translate(-${percent(mapX(selected.zone_x), W)}%, ${
+                mapZ(selected.zone_z) < H / 2 ? "18px" : "calc(-100% - 18px)"
+              })`,
             }}
-          />
+          >
+            <div className="flex items-start gap-2">
+              <div>
+                <p className="font-mono text-base font-semibold tabular-nums">{speedText(selected)}</p>
+                <p className="font-medium">{selected.pitch_type}</p>
+                <p className="text-muted-foreground">
+                  Inning {selected.inning ?? "--"} · {selected.zone_eval}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close pitch details"
+                onClick={close}
+                className="-mt-1 cursor-pointer rounded-md p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+          </div>
         )}
-      </svg>
+      </div>
+      {onSelect && (
+        <p id={hintId} className="sr-only">
+          Use the arrow keys to move between pitches, and Enter or Space to show a pitch.
+        </p>
+      )}
       <figcaption className="mt-2 text-[0.72rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">
         Catcher&apos;s View
       </figcaption>

@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { formatPitchTime, isInZone } from "@/lib/pitches";
 import type { Pitch } from "@/lib/types";
@@ -6,12 +6,26 @@ import type { Pitch } from "@/lib/types";
 const HOT_VELOCITY_MPH = 96;
 
 // Rows keep object identity across realtime merges, so only new rows re-render.
-const PitchRow = memo(function PitchRow({ pitch, showPitcher }: { pitch: Pitch; showPitcher: boolean }) {
+const PitchRow = memo(function PitchRow({
+  pitch,
+  showPitcher,
+  selected,
+}: {
+  pitch: Pitch;
+  showPitcher: boolean;
+  selected: boolean;
+}) {
   const hot = (pitch.speed_mph ?? 0) >= HOT_VELOCITY_MPH;
   const inZone = isInZone(pitch);
 
   return (
-    <tr className="border-b border-border/60 last:border-0 transition-colors hover:bg-secondary/30">
+    <tr
+      aria-current={selected ? "true" : undefined}
+      className={cn(
+        "border-b border-border/60 last:border-0 transition-colors hover:bg-secondary/30",
+        selected && "bg-accent/15 hover:bg-accent/20 [&>td:first-child]:shadow-[inset_3px_0_0_var(--accent)]",
+      )}
+    >
       <td className="px-4 py-3 font-mono text-xs tabular-nums text-muted-foreground">
         <time dateTime={pitch.timestamp ?? pitch.created_at}>
           {formatPitchTime(pitch.timestamp ?? pitch.created_at)}
@@ -41,7 +55,32 @@ const PitchRow = memo(function PitchRow({ pitch, showPitcher }: { pitch: Pitch; 
   );
 });
 
-export function PitchTable({ pitches, showPitcher = true }: { pitches: readonly Pitch[]; showPitcher?: boolean }) {
+export function PitchTable({
+  pitches,
+  showPitcher = true,
+  selectedId,
+}: {
+  pitches: readonly Pitch[];
+  showPitcher?: boolean;
+  /** unique_id of the row to highlight and scroll to. */
+  selectedId?: string | null;
+}) {
+  const regionRef = useRef<HTMLDivElement>(null);
+
+  // Scroll only the log (scrollIntoView would move the page too), and only when the selection changes,
+  // so live updates don't pull the reader back.
+  useEffect(() => {
+    const region = regionRef.current;
+    const row = region?.querySelector('tr[aria-current="true"]');
+    if (!region || !row) return;
+    const rowBox = row.getBoundingClientRect();
+    const top = region.getBoundingClientRect().top + region.clientTop;
+    const headerBottom = top + (region.querySelector("th")?.offsetHeight ?? 0);
+    const bottom = top + region.clientHeight;
+    if (rowBox.top < headerBottom) region.scrollTop -= headerBottom - rowBox.top;
+    else if (rowBox.bottom > bottom) region.scrollTop += rowBox.bottom - bottom;
+  }, [selectedId]);
+
   if (pitches.length === 0) {
     return (
       <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">
@@ -53,6 +92,7 @@ export function PitchTable({ pitches, showPitcher = true }: { pitches: readonly 
   return (
     // Fixed height so the list scrolls inside the card; focusable so keyboard users can scroll it.
     <div
+      ref={regionRef}
       role="region"
       aria-label="Pitch log"
       tabIndex={0}
@@ -72,7 +112,7 @@ export function PitchTable({ pitches, showPitcher = true }: { pitches: readonly 
         </thead>
         <tbody>
           {pitches.map((p) => (
-            <PitchRow key={p.unique_id} pitch={p} showPitcher={showPitcher} />
+            <PitchRow key={p.unique_id} pitch={p} showPitcher={showPitcher} selected={p.unique_id === selectedId} />
           ))}
         </tbody>
       </table>

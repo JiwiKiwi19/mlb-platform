@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PitcherMeta, StrikeZoneView } from "@/components/live";
 import { LiveVelocityChart, VelocityView } from "@/components/live-velocity-chart";
@@ -62,7 +62,7 @@ describe("pitcher views", () => {
   it("shows only the selected pitcher's strike zone and pitch log", () => {
     setup(<StrikeZoneView basePath="/strike-zone" selected="Paul Sewald" />);
 
-    expect(screen.getByRole("img", { name: "Strike zone with 1 pitch locations" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Strike zone with 1 pitch locations" })).toBeInTheDocument();
     const log = within(screen.getByRole("region", { name: "Pitch log" }));
     expect(log.getAllByRole("row")).toHaveLength(2); // header + one pitch
   });
@@ -83,7 +83,38 @@ describe("pitcher views", () => {
 
     act(() => fakeSupabase.channelFor("live_pitches").emitInsert(makePitch({ id: 4, ...scherzer })));
 
-    expect(await screen.findByRole("img", { name: "Strike zone with 3 pitch locations" })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Strike zone with 3 pitch locations" })).toBeInTheDocument();
+  });
+
+  it("links a clicked dot to its row and keeps it through live updates", () => {
+    setup(<StrikeZoneView basePath="/strike-zone" selected="453286" />);
+    const rows = () => within(screen.getByRole("region", { name: "Pitch log" })).getAllByRole("row");
+
+    fireEvent.click(screen.getByRole("button", { name: /Changeup, 83\.0 mph/ }));
+    expect(screen.getByRole("dialog", { name: "Pitch details" })).toHaveTextContent("83.0 mph");
+    expect(rows()[2]).toHaveAttribute("aria-current", "true");
+
+    act(() => fakeSupabase.channelFor("live_pitches").emitInsert(makePitch({ id: 4, ...scherzer })));
+    return waitFor(() => {
+      expect(rows()).toHaveLength(4);
+      expect(rows()[3]).toHaveAttribute("aria-current", "true");
+      expect(screen.getByRole("dialog")).toHaveTextContent("Changeup");
+    });
+  });
+
+  it("clears the selection when the pitcher changes", () => {
+    const view = (selected: string) => (
+      <LivePitchesProvider initialPitches={pitches}>
+        <StrikeZoneView basePath="/strike-zone" selected={selected} />
+      </LivePitchesProvider>
+    );
+    const { rerender } = render(view("453286"));
+    fireEvent.click(screen.getByRole("button", { name: /Changeup/ }));
+
+    rerender(view("Paul Sewald"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    rerender(view("453286"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("charts the most recent pitcher on the overview", () => {
