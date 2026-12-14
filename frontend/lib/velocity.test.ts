@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildVelocitySeries, pitchStyle } from "@/lib/velocity";
+import { buildVelocitySeries, peakLabel, peakPoints, pitchStyle } from "@/lib/velocity";
 import { makePitch } from "@/test/factories";
 
 describe("buildVelocitySeries", () => {
@@ -29,5 +29,25 @@ describe("buildVelocitySeries", () => {
     expect(pitchStyle("Slider")).toEqual(pitchStyle("Slider"));
     expect(pitchStyle("Slider").color).not.toBe(pitchStyle("Sinker").color);
     expect(pitchStyle("Eephus")).toEqual(pitchStyle("Unknown"));
+  });
+});
+
+describe("peak", () => {
+  const point = (n: number, speed: number | null, type = "Sinker") => ({ n, speed, type });
+
+  it("is every pitch tied for the fastest measured speed", () => {
+    const points = [point(1, 97), point(2, null), point(3, 95), point(4, 97, "Slider")];
+    expect(peakPoints(points)).toEqual([points[0], points[3]]);
+    expect(peakPoints([point(1, null)])).toEqual([]);
+  });
+
+  it("is labelled by speed, type and pitch number, wrapping long ties", () => {
+    expect(peakLabel([])).toEqual([]);
+    expect(peakLabel([point(1, 97)])).toEqual(["97.0 mph", "Sinker · pitch 1"]);
+    expect(peakLabel([1, 2, 3, 4, 5].map((n) => point(n, 97)))).toEqual([
+      "97.0 mph",
+      "Sinker · pitches 1, 2, 3, 4,",
+      "5",
+    ]);
   });
 });

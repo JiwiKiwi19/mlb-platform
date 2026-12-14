@@ -36,6 +36,28 @@ export function buildVelocitySeries(pitches: readonly Pitch[]): VelocitySeries {
   };
 }
 
+/** Every pitch tied for the fastest measured speed, oldest first. */
+export function peakPoints(points: readonly VelocityPoint[]): VelocityPoint[] {
+  const max = Math.max(...points.flatMap((p) => p.speed ?? []));
+  return points.filter((p) => p.speed === max);
+}
+
+/** Lines of the chart's peak callout: the speed, then the pitch numbers of each tied type. */
+export function peakLabel(peaks: readonly VelocityPoint[]): string[] {
+  if (peaks.length === 0) return [];
+  const byType = new Map<string, number[]>();
+  for (const { type, n } of peaks) byType.set(type, [...(byType.get(type) ?? []), n]);
+  const lines = [`${peaks[0].speed?.toFixed(1)} mph`];
+  for (const [type, numbers] of Array.from(byType)) {
+    // Four numbers to a line, so a long tie can't outgrow a phone-width chart.
+    for (let i = 0; i < numbers.length; i += 4) {
+      const chunk = numbers.slice(i, i + 4).join(", ") + (i + 4 < numbers.length ? "," : "");
+      lines.push(i ? chunk : `${type} · ${numbers.length === 1 ? "pitch" : "pitches"} ${chunk}`);
+    }
+  }
+  return lines;
+}
+
 export type PointShape = "circle" | "cross" | "diamond" | "square" | "star" | "triangle" | "wye";
 export type PitchStyle = { color: string; shape: PointShape };
 
