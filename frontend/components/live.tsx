@@ -4,7 +4,7 @@
 // presentational component, so pages stay server components.
 // The velocity chart lives in live-velocity-chart.tsx so pages without it don't ship recharts.
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Activity, Gauge, Hash, Target, TrendingUp, Zap } from "lucide-react";
 import { MetricCard } from "@/components/metric-card";
 import { MetaItem } from "@/components/page-header";
@@ -99,18 +99,44 @@ function PitcherZone({ group }: { group: PitcherGroup }) {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   // Numbered from all the pitcher's pitches, not just the ones shown.
   const numbers = useMemo(() => pitchNumbers(group.pitches), [group.pitches]);
-  // `shown` stays newest first, so the zone's "latest" highlight keeps its meaning under any sort.
+  // The zone takes `shown`, not `sorted`, so re-sorting the log doesn't restack its dots.
   const shown = useMemo(() => filterPitches(group.pitches, filters), [group.pitches, filters]);
   const sorted = useMemo(() => sortPitches(shown, filters.sort), [shown, filters.sort]);
   const order = useMemo(() => sorted.map((p) => p.unique_id), [sorted]);
   // Forget a pitch that has been filtered out or dropped out of the window.
   if (selectedId !== null && !shown.some((p) => p.unique_id === selectedId)) setSelectedId(null);
 
+  const plotRef = useRef<HTMLDivElement>(null);
+  const revealPlot = useRef(false);
+  const selectFromLog = useCallback((id: string | null) => {
+    revealPlot.current = id !== null;
+    setSelectedId(id);
+  }, []);
+  // After a pick from the log, scroll the page only if the plot's answer is off screen (stacked layout).
+  useEffect(() => {
+    if (!revealPlot.current) return;
+    revealPlot.current = false;
+    const targets = Array.from(plotRef.current?.querySelectorAll("[data-selection]") ?? []);
+    const offScreen = targets.some((el) => {
+      const { top, bottom } = el.getBoundingClientRect();
+      // 56px is the sticky page header.
+      return top < 56 || bottom > window.innerHeight;
+    });
+    if (!offScreen) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior = reduced ? "instant" : "smooth";
+    // Show the whole plot with as little movement as possible. A viewport too short for it gets the dot (or the
+    // note), centred to leave room for the pop-up.
+    const plot = plotRef.current?.querySelector("figure");
+    if (plot && plot.offsetHeight <= window.innerHeight - 56) plot.scrollIntoView({ block: "nearest", behavior });
+    else targets[0].scrollIntoView({ block: "center", behavior });
+  }, [selectedId]);
+
   return (
     <>
       <PitchControls filters={filters} onChange={setFilters} shown={shown.length} total={group.pitches.length} />
       <section className="grid gap-6 lg:grid-cols-5">
-        <div className="rounded-xl border border-border bg-card p-6 shadow-card lg:col-span-2">
+        <div ref={plotRef} className="rounded-xl border border-border bg-card p-6 shadow-card lg:col-span-2">
           <StrikeZone
             pitches={shown}
             pitchNumbers={numbers}
@@ -140,6 +166,7 @@ function PitcherZone({ group }: { group: PitcherGroup }) {
               pitchNumbers={numbers}
               showPitcher={false}
               selectedId={selectedId}
+              onSelect={selectFromLog}
             />
           )}
         </div>

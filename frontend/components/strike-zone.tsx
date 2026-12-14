@@ -8,7 +8,7 @@ import type { Pitch } from "@/lib/types";
 type PitchDot = Pick<Pitch, "unique_id" | "zone_x" | "zone_z" | "zone_eval" | "pitch_type" | "speed_mph">;
 
 export interface StrikeZoneProps {
-  /** Newest first. The first entry is highlighted as the latest pitch. */
+  /** Newest first. */
   pitches: readonly PitchDot[];
   /** unique_id → the pitcher's pitch number. */
   pitchNumbers: ReadonlyMap<string, number>;
@@ -62,10 +62,11 @@ export function StrikeZone({ pitches, pitchNumbers, order, selectedId, onSelect 
   const hintId = useId();
   const [focusId, setFocusId] = useState<string | null>(null);
 
-  const latestId = pitches[0]?.unique_id;
   // Oldest first: newer dots sit on top, and arriving pitches don't reorder the existing nodes.
   const dots = pitches.filter(hasLocation).filter(isVisible).reverse();
   const selected = onSelect ? dots.find((p) => p.unique_id === selectedId) : undefined;
+  // A pitch picked from the log may have no dot to ring.
+  const unplotted = onSelect && !selected ? pitches.find((p) => p.unique_id === selectedId) : undefined;
   const drawn = new Set(dots.map((p) => p.unique_id));
   const navIds = (order ?? pitches.map((p) => p.unique_id)).filter((id) => drawn.has(id));
   const numberText = (id: string) => `Pitch #${pitchNumbers.get(id) ?? "--"}`;
@@ -82,7 +83,7 @@ export function StrikeZone({ pitches, pitchNumbers, order, selectedId, onSelect 
     onSelect?.(null);
   };
 
-  const isOpen = selected !== undefined;
+  const isOpen = selected !== undefined || unplotted !== undefined;
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
@@ -129,7 +130,8 @@ export function StrikeZone({ pitches, pitchNumbers, order, selectedId, onSelect 
   };
 
   return (
-    <figure className="mx-auto w-full max-w-85 rounded-xl border border-border bg-card p-3.5 text-center shadow-card">
+    // scroll-mt clears the sticky page header.
+    <figure className="mx-auto w-full max-w-85 scroll-mt-16 rounded-xl border border-border bg-card p-3.5 text-center shadow-card">
       <div className="relative">
         <svg
           ref={svgRef}
@@ -157,58 +159,47 @@ export function StrikeZone({ pitches, pitchNumbers, order, selectedId, onSelect 
             strokeDasharray="6 4"
           />
 
-          {dots.map((p) => {
-            const isLatest = p.unique_id === latestId;
-            return (
-              <g
-                key={p.unique_id}
-                data-pitch-id={p.unique_id}
-                className="group outline-none"
-                {...(onSelect && {
-                  role: "button",
-                  tabIndex: p.unique_id === tabId ? 0 : -1,
-                  "aria-pressed": p === selected,
-                  "aria-label": `${p.pitch_type}, ${speedText(p)}, ${numberText(p.unique_id)}, ${p.zone_eval}`,
-                  onFocus: () => setFocusId(p.unique_id),
-                  onKeyDown: (e: KeyboardEvent) => onDotKeyDown(e, p.unique_id),
-                  onClick: (e: MouseEvent) => {
-                    e.stopPropagation();
-                    toggle(nearestId(e, p.unique_id));
-                  },
-                })}
-              >
+          {dots.map((p) => (
+            <g
+              key={p.unique_id}
+              data-pitch-id={p.unique_id}
+              className="group outline-none"
+              {...(onSelect && {
+                role: "button",
+                tabIndex: p.unique_id === tabId ? 0 : -1,
+                "aria-pressed": p === selected,
+                "aria-label": `${p.pitch_type}, ${speedText(p)}, ${numberText(p.unique_id)}, ${p.zone_eval}`,
+                onFocus: () => setFocusId(p.unique_id),
+                onKeyDown: (e: KeyboardEvent) => onDotKeyDown(e, p.unique_id),
+                onClick: (e: MouseEvent) => {
+                  e.stopPropagation();
+                  toggle(nearestId(e, p.unique_id));
+                },
+              })}
+            >
+              <circle
+                data-testid="pitch-dot"
+                cx={mapX(p.zone_x)}
+                cy={mapZ(p.zone_z)}
+                r="6"
+                fill={zoneColor(p)}
+                opacity="0.35"
+              />
+              {onSelect && (
                 <circle
-                  data-testid={isLatest ? "latest-pitch-dot" : "pitch-dot"}
                   cx={mapX(p.zone_x)}
                   cy={mapZ(p.zone_z)}
-                  r={isLatest ? 9 : 6}
-                  fill={zoneColor(p)}
-                  {...(isLatest
-                    ? {
-                        stroke: "#fff",
-                        strokeWidth: 2.5,
-                        style: {
-                          filter: `drop-shadow(0 0 8px ${isInZone(p) ? "rgba(251,113,133,0.8)" : "rgba(96,165,250,0.8)"})`,
-                        },
-                      }
-                    : { opacity: 0.35 })}
+                  r={HIT_R}
+                  fill="transparent"
+                  strokeWidth="2"
+                  className="cursor-pointer group-focus-visible:stroke-ring"
                 />
-                {onSelect && (
-                  <circle
-                    cx={mapX(p.zone_x)}
-                    cy={mapZ(p.zone_z)}
-                    r={HIT_R}
-                    fill="transparent"
-                    strokeWidth="2"
-                    className="cursor-pointer group-focus-visible:stroke-ring"
-                  />
-                )}
-              </g>
-            );
-          })}
+              )}
+            </g>
+          ))}
 
           {selected && (
-            <g data-testid="selected-pitch-marker" className="pointer-events-none">
+            <g data-testid="selected-pitch-marker" data-selection className="pointer-events-none">
               <circle
                 cx={mapX(selected.zone_x)}
                 cy={mapZ(selected.zone_z)}
@@ -232,6 +223,7 @@ export function StrikeZone({ pitches, pitchNumbers, order, selectedId, onSelect 
         {selected && (
           <div
             role="dialog"
+            data-selection
             aria-label="Pitch details"
             className="absolute w-max max-w-full rounded-lg border border-border bg-popover py-2 pr-1 pl-3 text-left text-xs text-popover-foreground shadow-lg"
             // Shifting by the same percentage as `left` keeps it inside the zone at either edge;
@@ -264,6 +256,19 @@ export function StrikeZone({ pitches, pitchNumbers, order, selectedId, onSelect 
           </div>
         )}
       </div>
+      {onSelect && (
+        // Always mounted, so screen readers announce the text when it appears.
+        <p aria-live="polite" className="text-xs text-muted-foreground">
+          {unplotted && (
+            <span data-selection className="mt-2 block">
+              {numberText(unplotted.unique_id)}{" "}
+              {hasLocation(unplotted)
+                ? "is outside the plotted area."
+                : "has no recorded location, so it isn't plotted."}
+            </span>
+          )}
+        </p>
+      )}
       {onSelect && (
         <p id={hintId} className="sr-only">
           Use the arrow keys to move between pitches, and Enter or Space to show a pitch.

@@ -21,29 +21,29 @@ const dot = (name: RegExp) => screen.getByRole("button", { name });
 const popup = () => screen.queryByRole("dialog", { name: "Pitch details" });
 
 describe("StrikeZone", () => {
-  it("highlights the first (newest) pitch and fades the rest", () => {
+  it("plots every pitch alike, newest included", () => {
     const newest = makePitch({ zone_x: 0.5, zone_z: 3.0 });
     const older = makePitch({ zone_x: -0.5, zone_z: 2.0 });
     render(<Zone pitches={[newest, older]} />);
 
-    const latest = screen.getByTestId("latest-pitch-dot");
-    const history = screen.getAllByTestId("pitch-dot");
-    expect(history).toHaveLength(1);
+    // Drawn oldest first.
+    const [previous, latest] = screen.getAllByTestId("pitch-dot");
+    for (const name of ["r", "opacity", "stroke", "style"]) {
+      expect(latest.getAttribute(name)).toBe(previous.getAttribute(name));
+    }
     // newest is right of center (x = 0.5) and higher (z = 3.0) than the older dot.
-    expect(Number(latest.getAttribute("cx"))).toBeGreaterThan(Number(history[0].getAttribute("cx")));
-    expect(Number(latest.getAttribute("cy"))).toBeLessThan(Number(history[0].getAttribute("cy")));
+    expect(Number(latest.getAttribute("cx"))).toBeGreaterThan(Number(previous.getAttribute("cx")));
+    expect(Number(latest.getAttribute("cy"))).toBeLessThan(Number(previous.getAttribute("cy")));
   });
 
   it("colours strikes and balls differently", () => {
     render(<Zone pitches={[makePitch({ zone_eval: "IN ZONE" }), makePitch({ zone_eval: "OUT OF ZONE" })]} />);
-    expect(screen.getByTestId("latest-pitch-dot").getAttribute("fill")).not.toBe(
-      screen.getByTestId("pitch-dot").getAttribute("fill"),
-    );
+    const [ball, strike] = screen.getAllByTestId("pitch-dot");
+    expect(strike.getAttribute("fill")).not.toBe(ball.getAttribute("fill"));
   });
 
   it("skips pitches without a location instead of plotting them at the origin", () => {
     render(<Zone pitches={[makePitch({ zone_x: null }), makePitch({ zone_z: null }), makePitch()]} />);
-    expect(screen.queryByTestId("latest-pitch-dot")).not.toBeInTheDocument();
     expect(screen.getAllByTestId("pitch-dot")).toHaveLength(1);
   });
 
@@ -118,8 +118,6 @@ describe("StrikeZone selection", () => {
     expect(dot(/97\.2/)).toHaveFocus();
     fireEvent.keyDown(dot(/97\.2/), { key: "Home" });
     expect(dot(/^Slider/)).toHaveFocus();
-    // The latest highlight still means the newest pitch.
-    expect(screen.getByTestId("latest-pitch-dot").closest("g")).toBe(dot(/97\.2/));
   });
 
   it("returns focus to the dot when the close button is used", () => {
