@@ -25,6 +25,23 @@ export function latestGamePitches(pitches: readonly Pitch[]): Pitch[] {
 
 export const pitcherKey = (p: Pick<Pitch, "pitcher_id" | "pitcher_full_name">) => p.pitcher_id ?? p.pitcher_full_name;
 
+/**
+ * unique_id → the pitcher's pitch number in that game (and replay run), starting at 1.
+ * Input is newest-first and unfiltered, so filtering or sorting never renumbers.
+ */
+export function pitchNumbers(pitches: readonly Pitch[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  const numbers = new Map<string, number>();
+  for (let i = pitches.length - 1; i >= 0; i--) {
+    const p = pitches[i];
+    const outing = JSON.stringify([p.game_id, feedOf(p), pitcherKey(p)]);
+    const n = (counts.get(outing) ?? 0) + 1;
+    counts.set(outing, n);
+    numbers.set(p.unique_id, n);
+  }
+  return numbers;
+}
+
 /** The latest game's pitchers in order of appearance. */
 export function groupPitchers(pitches: readonly Pitch[]): PitcherGroup[] {
   const byKey = new Map<string, Pitch[]>();

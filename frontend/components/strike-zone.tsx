@@ -5,11 +5,15 @@ import { X } from "lucide-react";
 import { isInZone } from "@/lib/pitches";
 import type { Pitch } from "@/lib/types";
 
-type PitchDot = Pick<Pitch, "unique_id" | "zone_x" | "zone_z" | "zone_eval" | "pitch_type" | "speed_mph" | "inning">;
+type PitchDot = Pick<Pitch, "unique_id" | "zone_x" | "zone_z" | "zone_eval" | "pitch_type" | "speed_mph">;
 
 export interface StrikeZoneProps {
   /** Newest first. The first entry is highlighted as the latest pitch. */
   pitches: readonly PitchDot[];
+  /** unique_id → the pitcher's pitch number. */
+  pitchNumbers: ReadonlyMap<string, number>;
+  /** unique_ids in the order the arrow keys follow; defaults to the order of `pitches`. */
+  order?: readonly string[];
   /** unique_id of the selected pitch. */
   selectedId?: string | null;
   /** Makes the dots selectable; without it the zone is a static image. */
@@ -53,7 +57,7 @@ const isVisible = (p: { zone_x: number; zone_z: number }) =>
   Math.abs(mapX(p.zone_x) - W / 2) <= W / 2 && Math.abs(mapZ(p.zone_z) - H / 2) <= H / 2;
 const percent = (value: number, size: number) => (value / size) * 100;
 
-export function StrikeZone({ pitches, selectedId, onSelect }: StrikeZoneProps) {
+export function StrikeZone({ pitches, pitchNumbers, order, selectedId, onSelect }: StrikeZoneProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const hintId = useId();
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -62,8 +66,11 @@ export function StrikeZone({ pitches, selectedId, onSelect }: StrikeZoneProps) {
   // Oldest first: newer dots sit on top, and arriving pitches don't reorder the existing nodes.
   const dots = pitches.filter(hasLocation).filter(isVisible).reverse();
   const selected = onSelect ? dots.find((p) => p.unique_id === selectedId) : undefined;
+  const drawn = new Set(dots.map((p) => p.unique_id));
+  const navIds = (order ?? pitches.map((p) => p.unique_id)).filter((id) => drawn.has(id));
+  const numberText = (id: string) => `Pitch #${pitchNumbers.get(id) ?? "--"}`;
   // Roving tabindex: the whole zone is a single tab stop.
-  const tabId = (dots.find((p) => p.unique_id === focusId) ?? selected ?? dots[dots.length - 1])?.unique_id;
+  const tabId = dots.find((p) => p.unique_id === focusId)?.unique_id ?? selected?.unique_id ?? navIds[0];
 
   const focusDot = (id: string) =>
     Array.from(svgRef.current?.querySelectorAll<SVGGElement>("[data-pitch-id]") ?? [])
@@ -100,24 +107,25 @@ export function StrikeZone({ pitches, selectedId, onSelect }: StrikeZoneProps) {
     return candidates.reduce((best, p) => (distance(p) <= distance(best) ? p : best)).unique_id;
   };
 
-  const onDotKeyDown = (e: KeyboardEvent, index: number) => {
+  const onDotKeyDown = (e: KeyboardEvent, id: string) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      toggle(dots[index].unique_id);
+      toggle(id);
       return;
     }
-    // Down/right moves to the older pitch, matching the pitch log.
+    // Down/right moves to the next row of the pitch log.
+    const index = navIds.indexOf(id);
     const target = {
-      ArrowDown: index - 1,
-      ArrowRight: index - 1,
-      ArrowUp: index + 1,
-      ArrowLeft: index + 1,
-      Home: dots.length - 1,
-      End: 0,
+      ArrowDown: index + 1,
+      ArrowRight: index + 1,
+      ArrowUp: index - 1,
+      ArrowLeft: index - 1,
+      Home: 0,
+      End: navIds.length - 1,
     }[e.key];
     if (target === undefined) return;
     e.preventDefault();
-    if (dots[target]) focusDot(dots[target].unique_id);
+    if (navIds[target]) focusDot(navIds[target]);
   };
 
   return (
@@ -149,7 +157,7 @@ export function StrikeZone({ pitches, selectedId, onSelect }: StrikeZoneProps) {
             strokeDasharray="6 4"
           />
 
-          {dots.map((p, index) => {
+          {dots.map((p) => {
             const isLatest = p.unique_id === latestId;
             return (
               <g
@@ -160,9 +168,9 @@ export function StrikeZone({ pitches, selectedId, onSelect }: StrikeZoneProps) {
                   role: "button",
                   tabIndex: p.unique_id === tabId ? 0 : -1,
                   "aria-pressed": p === selected,
-                  "aria-label": `${p.pitch_type}, ${speedText(p)}, inning ${p.inning ?? "--"}, ${p.zone_eval}`,
+                  "aria-label": `${p.pitch_type}, ${speedText(p)}, ${numberText(p.unique_id)}, ${p.zone_eval}`,
                   onFocus: () => setFocusId(p.unique_id),
-                  onKeyDown: (e: KeyboardEvent) => onDotKeyDown(e, index),
+                  onKeyDown: (e: KeyboardEvent) => onDotKeyDown(e, p.unique_id),
                   onClick: (e: MouseEvent) => {
                     e.stopPropagation();
                     toggle(nearestId(e, p.unique_id));
@@ -241,7 +249,7 @@ export function StrikeZone({ pitches, selectedId, onSelect }: StrikeZoneProps) {
                 <p className="font-mono text-base font-semibold tabular-nums">{speedText(selected)}</p>
                 <p className="font-medium">{selected.pitch_type}</p>
                 <p className="text-muted-foreground">
-                  Inning {selected.inning ?? "--"} · {selected.zone_eval}
+                  {numberText(selected.unique_id)} · {selected.zone_eval}
                 </p>
               </div>
               <button

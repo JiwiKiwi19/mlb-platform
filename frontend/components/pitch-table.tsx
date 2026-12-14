@@ -8,10 +8,12 @@ const HOT_VELOCITY_MPH = 96;
 // Rows keep object identity across realtime merges, so only new rows re-render.
 const PitchRow = memo(function PitchRow({
   pitch,
+  number,
   showPitcher,
   selected,
 }: {
   pitch: Pitch;
+  number: number | undefined;
   showPitcher: boolean;
   selected: boolean;
 }) {
@@ -26,6 +28,7 @@ const PitchRow = memo(function PitchRow({
         selected && "bg-accent/15 hover:bg-accent/20 [&>td:first-child]:shadow-[inset_3px_0_0_var(--accent)]",
       )}
     >
+      <td className="px-4 py-3 text-right font-mono tabular-nums text-muted-foreground">{number ?? "--"}</td>
       <td className="px-4 py-3 font-mono text-xs tabular-nums text-muted-foreground">
         <time dateTime={pitch.timestamp ?? pitch.created_at}>
           {formatPitchTime(pitch.timestamp ?? pitch.created_at)}
@@ -40,7 +43,6 @@ const PitchRow = memo(function PitchRow({
       <td className={cn("px-4 py-3 text-right font-mono font-semibold tabular-nums", hot && "text-red-500")}>
         {pitch.speed_mph !== null ? pitch.speed_mph.toFixed(1) : "--"}
       </td>
-      <td className="px-4 py-3 text-right font-mono tabular-nums text-muted-foreground">{pitch.inning ?? "--"}</td>
       <td className="px-4 py-3">
         <span
           className={cn(
@@ -57,10 +59,13 @@ const PitchRow = memo(function PitchRow({
 
 export function PitchTable({
   pitches,
+  pitchNumbers,
   showPitcher = true,
   selectedId,
 }: {
   pitches: readonly Pitch[];
+  /** unique_id → the pitcher's pitch number. */
+  pitchNumbers: ReadonlyMap<string, number>;
   showPitcher?: boolean;
   /** unique_id of the row to highlight and scroll to. */
   selectedId?: string | null;
@@ -102,17 +107,23 @@ export function PitchTable({
         {/* Sticky cells need their own opaque background and divider; row borders don't travel with them. */}
         <thead className="[&_th]:sticky [&_th]:top-0 [&_th]:bg-secondary [&_th]:shadow-[inset_0_-1px_0_var(--border)]">
           <tr className="text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <th className="px-4 py-3 text-right">Pitch #</th>
             <th className="w-28 px-4 py-3">Time (ET)</th>
             {showPitcher && <th className="px-4 py-3">Pitcher</th>}
             <th className="px-4 py-3">Type</th>
             <th className="px-4 py-3 text-right">Velo</th>
-            <th className="px-4 py-3 text-right">Inn</th>
             <th className="px-4 py-3">Zone</th>
           </tr>
         </thead>
         <tbody>
           {pitches.map((p) => (
-            <PitchRow key={p.unique_id} pitch={p} showPitcher={showPitcher} selected={p.unique_id === selectedId} />
+            <PitchRow
+              key={p.unique_id}
+              pitch={p}
+              number={pitchNumbers.get(p.unique_id)}
+              showPitcher={showPitcher}
+              selected={p.unique_id === selectedId}
+            />
           ))}
         </tbody>
       </table>

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PitcherMeta, StrikeZoneView } from "@/components/live";
+import { LivePitchTable, PitcherMeta, StrikeZoneView } from "@/components/live";
 import { LiveVelocityChart, VelocityView } from "@/components/live-velocity-chart";
 import { LivePitchesProvider } from "@/components/providers/live-pitches-provider";
 import type { Pitch } from "@/lib/types";
@@ -100,6 +100,96 @@ describe("pitcher views", () => {
       expect(rows()[3]).toHaveAttribute("aria-current", "true");
       expect(screen.getByRole("dialog")).toHaveTextContent("Changeup");
     });
+  });
+
+  const choose = (label: string, value: string) =>
+    fireEvent.change(screen.getByRole("combobox", { name: label }), { target: { value } });
+  const logRows = () =>
+    within(screen.getByRole("region", { name: "Pitch log" }))
+      .getAllByRole<HTMLTableRowElement>("row")
+      .slice(1);
+
+  it("filters the dots and log together, keeping pitch numbers", () => {
+    setup(<StrikeZoneView basePath="/strike-zone" selected="453286" />);
+    expect(screen.getByRole("status")).toHaveTextContent("Showing 2 of 2 pitches");
+
+    choose("Pitch group", "offspeed");
+
+    expect(screen.getByRole("status")).toHaveTextContent("Showing 1 of 2 pitches");
+    expect(screen.getByRole("group", { name: "Strike zone with 1 pitch locations" })).toBeInTheDocument();
+    expect(logRows()).toHaveLength(1);
+    expect(logRows()[0]).toHaveTextContent("Changeup83.0IN ZONE");
+    expect(logRows()[0].cells[0]).toHaveTextContent("1");
+    expect(screen.getByRole("button", { name: "Changeup, 83.0 mph, Pitch #1, IN ZONE" })).toBeInTheDocument();
+    expect(screen.getByTestId("latest-pitch-dot")).toBeInTheDocument();
+  });
+
+  it("sorts the log by velocity and keeps the sort and selection through live updates", () => {
+    setup(<StrikeZoneView basePath="/strike-zone" selected="453286" />);
+    choose("Sort by", "velocity-asc");
+    expect(logRows()[0]).toHaveTextContent("Changeup");
+    fireEvent.click(screen.getByRole("button", { name: /Changeup/ }));
+
+    act(() => fakeSupabase.channelFor("live_pitches").emitInsert(makePitch({ id: 4, ...scherzer, speed_mph: 99 })));
+
+    return waitFor(() => {
+      // [pitch number, velocity]
+      expect(logRows().map((r) => [r.cells[0].textContent, r.cells[3].textContent])).toEqual([
+        ["1", "83.0"],
+        ["2", "94.5"],
+        ["3", "99.0"],
+      ]);
+      expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveValue("velocity-asc");
+      expect(logRows()[0]).toHaveAttribute("aria-current", "true");
+      expect(screen.getByRole("dialog")).toHaveTextContent("Pitch #1");
+      // Newest, not first in the sorted log.
+      expect(screen.getByTestId("latest-pitch-dot").closest("g")).toHaveAccessibleName(/99\.0 mph, Pitch #3/);
+    });
+  });
+
+  it("deselects a pitch that gets filtered out", () => {
+    setup(<StrikeZoneView basePath="/strike-zone" selected="453286" />);
+    fireEvent.click(screen.getByRole("button", { name: /Changeup/ }));
+
+    choose("Pitch group", "fastball");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    choose("Pitch group", "all");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(logRows().every((r) => !r.hasAttribute("aria-current"))).toBe(true);
+  });
+
+  it("shows an empty state that resets the filters but not the sort", () => {
+    setup(<StrikeZoneView basePath="/strike-zone" selected="453286" />);
+    choose("Sort by", "velocity-desc");
+    choose("Zone (by location)", "out");
+
+    expect(screen.getByRole("status")).toHaveTextContent("Showing 0 of 2 pitches");
+    expect(screen.getByText("No pitches match these filters.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Pitch log" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(logRows()).toHaveLength(2);
+    expect(screen.getByRole("combobox", { name: "Zone (by location)" })).toHaveValue("all");
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveValue("velocity-desc");
+  });
+
+  it("resets the controls when the pitcher changes", () => {
+    const view = (selected: string) => (
+      <LivePitchesProvider initialPitches={pitches}>
+        <StrikeZoneView basePath="/strike-zone" selected={selected} />
+      </LivePitchesProvider>
+    );
+    const { rerender } = render(view("453286"));
+    choose("Pitch group", "offspeed");
+
+    rerender(view("Paul Sewald"));
+    expect(screen.getByRole("combobox", { name: "Pitch group" })).toHaveValue("all");
+  });
+
+  it("numbers each pitcher's pitches separately on the overview log", () => {
+    setup(<LivePitchTable />);
+    // Sewald's first, then Scherzer's second and first.
+    expect(logRows().map((r) => r.cells[0].textContent)).toEqual(["1", "2", "1"]);
   });
 
   it("clears the selection when the pitcher changes", () => {
