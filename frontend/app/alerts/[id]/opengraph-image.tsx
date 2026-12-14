@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { LOGO_PNG_DATA_URI } from "@/lib/logo-data";
 import { isReplay, parseAlertId } from "@/lib/alerts";
 import { fetchAlertById } from "@/lib/supabase/server";
 
@@ -31,7 +32,9 @@ export default async function Image({ params }: { params: { id: string } }) {
   const replay = alert !== null && isReplay(alert);
 
   const footer = (
-    <div style={{ display: "flex", fontSize: 28, color: "#94a3b8" }}>
+    <div style={{ display: "flex", alignItems: "center", fontSize: 28, color: "#94a3b8" }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- next/og renders plain elements only */}
+      <img src={LOGO_PNG_DATA_URI} width={48} height={48} alt="" style={{ marginRight: 16 }} />
       {replay ? "VeloWatch - Replay of a past game" : "VeloWatch - Live MLB Pitch Analytics"}
     </div>
   );
