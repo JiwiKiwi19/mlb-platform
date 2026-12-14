@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { parseAlertId } from "@/lib/alerts";
+import { isReplay, parseAlertId } from "@/lib/alerts";
 import { fetchAlertById } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -28,8 +28,12 @@ export default async function Image({ params }: { params: { id: string } }) {
     color: "#f8fafc",
   } as const;
 
+  const replay = alert !== null && isReplay(alert);
+
   const footer = (
-    <div style={{ display: "flex", fontSize: 28, color: "#94a3b8" }}>Statcast - Live MLB Pitch Analytics</div>
+    <div style={{ display: "flex", fontSize: 28, color: "#94a3b8" }}>
+      {replay ? "Statcast - Replay of a past game" : "Statcast - Live MLB Pitch Analytics"}
+    </div>
   );
 
   if (!alert) {
@@ -63,6 +67,23 @@ export default async function Image({ params }: { params: { id: string } }) {
         >
           {alert.alert_type}
         </div>
+        {replay && (
+          <div
+            style={{
+              display: "flex",
+              marginLeft: 24,
+              padding: "10px 24px",
+              borderRadius: 12,
+              background: "#f8fafc",
+              color: "#0b1120",
+              fontSize: 32,
+              fontWeight: 700,
+              textTransform: "uppercase",
+            }}
+          >
+            Replay
+          </div>
+        )}
       </div>
       <div style={{ display: "flex", flexDirection: "column" }}>
         <div style={{ display: "flex", fontSize: 76, fontWeight: 700 }}>{name}</div>

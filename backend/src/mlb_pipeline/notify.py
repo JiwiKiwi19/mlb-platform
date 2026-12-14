@@ -11,7 +11,7 @@ from collections.abc import Sequence
 import requests
 
 from mlb_pipeline.log import get_logger
-from mlb_pipeline.schemas import PitchAlert
+from mlb_pipeline.schemas import REPLAY_PREFIX, PitchAlert
 
 log = get_logger(__name__)
 
@@ -42,11 +42,12 @@ class DiscordNotifier:
                 return  # rate limited or unreachable: give up for this batch
 
     def _embed(self, alert_id: int, alert: PitchAlert) -> dict[str, object]:
+        replay = alert.pitch_unique_id.startswith(REPLAY_PREFIX)
         embed: dict[str, object] = {
-            "title": headline(alert),
+            "title": f"[Replay] {headline(alert)}" if replay else headline(alert),
             "description": alert.message,
             "color": _COLORS[alert.severity],
-            "footer": {"text": "Statcast"},
+            "footer": {"text": "Statcast - Replay of a past game" if replay else "Statcast"},
         }
         if self._site_url:
             embed["url"] = f"{self._site_url}/alerts/{alert_id}"

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { alertHeadline, computeAlertStats, parseAlertId, countNew, mergeAlerts, parseAlert } from "@/lib/alerts";
+import {
+  alertHeadline,
+  computeAlertStats,
+  countNew,
+  isReplay,
+  mergeAlerts,
+  parseAlert,
+  parseAlertId,
+} from "@/lib/alerts";
 import { makeAlert } from "@/test/factories";
 
 describe("parseAlert", () => {
@@ -114,5 +122,17 @@ describe("alertHeadline", () => {
         }),
       ),
     ).toBe("Kevin Gausman: Four-Seam Fastball up 3.4 mph (95.0 to 98.4)");
+  });
+});
+
+describe("isReplay", () => {
+  it("is true only for alerts raised by a replayed pitch", () => {
+    expect(isReplay(makeAlert({ pitch_unique_id: "replay:ab12:745123_10_3" }))).toBe(true);
+    expect(isReplay(makeAlert({ pitch_unique_id: "745123_10_3" }))).toBe(false);
+    expect(isReplay(makeAlert({ pitch_unique_id: null }))).toBe(false);
+  });
+
+  it("prefixes the share headline", () => {
+    expect(alertHeadline(makeAlert({ pitch_unique_id: "replay:ab12:1_0_1" }))).toMatch(/^Replay: Kevin Gausman: /);
   });
 });

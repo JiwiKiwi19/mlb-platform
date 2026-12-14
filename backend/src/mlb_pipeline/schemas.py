@@ -20,6 +20,9 @@ from mlb_pipeline.zone import classify_zone
 
 SCHEMA_VERSION = 1
 
+# unique_id prefix marking pitches re-published from a finished game (see replay.py).
+REPLAY_PREFIX = "replay:"
+
 
 class PitchEvent(BaseModel):
     """One pitch as published by the producer or simulator."""

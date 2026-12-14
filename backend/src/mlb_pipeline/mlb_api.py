@@ -26,6 +26,9 @@ class GameRef:
     game_pk: int
     abstract_state: str  # "Preview" | "Live" | "Final"
     detailed_state: str
+    official_date: str = ""
+    home: tuple[int, str] = (0, "")  # (team id, name)
+    away: tuple[int, str] = (0, "")
 
     @property
     def is_live(self) -> bool:
@@ -66,6 +69,10 @@ class MLBStatsClient:
         )
         return parse_schedule(data)
 
+    def season_games(self, team_id: int, season: int) -> list[GameRef]:
+        data = self._get("/api/v1/schedule", params={"sportId": 1, "teamId": team_id, "season": season})
+        return parse_schedule(data)
+
     def live_feed(self, game_pk: int) -> dict[str, Any]:
         return self._get(f"/api/v1.1/game/{game_pk}/feed/live")
 
@@ -80,11 +87,16 @@ def parse_schedule(data: dict[str, Any]) -> list[GameRef]:
     for day in data.get("dates", []):
         for game in day.get("games", []):
             status = game.get("status", {})
+            sides = game.get("teams", {})
+            home, away = (sides.get(side, {}).get("team", {}) for side in ("home", "away"))
             games.append(
                 GameRef(
                     game_pk=int(game["gamePk"]),
                     abstract_state=status.get("abstractGameState", "Unknown"),
                     detailed_state=status.get("detailedState", "Unknown"),
+                    official_date=game.get("officialDate") or day.get("date", ""),
+                    home=(home.get("id", 0), home.get("name", "")),
+                    away=(away.get("id", 0), away.get("name", "")),
                 )
             )
     return games

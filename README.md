@@ -151,6 +151,25 @@ CI runs all of these checks, plus Docker image builds, on every push and pull re
 
 ---
 
+## Replay a past game
+
+During the off-season a finished game can be replayed through the real pipeline. Run these from `backend/` with the virtualenv active:
+
+```bash
+python -m mlb_pipeline.replay --list --season 2026            # recent finished games and their game_pk
+python -m mlb_pipeline.replay --game-pk <game_pk> --dry-run   # print the alerts it would raise; sends nothing
+railway run --service producer python -m mlb_pipeline.replay --game-pk <game_pk>   # replay (--interval 2.0)
+railway run --service consumer python -m mlb_pipeline.replay --cleanup             # delete all replay rows
+```
+
+A replay needs the Kafka variables (the producer service has them) and a running consumer. Cleanup needs `SUPABASE_URL` and the service-role `SUPABASE_KEY` (the consumer service has them).
+
+> **A replay writes to the real database and posts to Discord.** Its rows have `unique_id`s starting with `replay:`, which label its alerts and dashboard data as a replay. `--cleanup` removes those rows but not the Discord messages; reload open dashboards afterwards.
+
+The running consumer keeps its detector baselines per game and pitcher, so restart it (after `--cleanup`) before replaying the same game again. Otherwise the alerts can differ from the dry run.
+
+---
+
 ## Deployment
 
 Deploys are triggered by pushes to `main` through each platform's GitHub integration; CI itself does not deploy.

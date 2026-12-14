@@ -153,3 +153,14 @@ def test_sink_returns_only_new_alerts_with_ids():
     assert result == [(8, new)]
     assert sink.upsert_alerts([old, new]) == []  # redelivery posts nothing
     assert sink.upsert_alerts([]) == []
+
+
+def test_replay_alerts_are_labelled(post):
+    alert = make_alert().model_copy(update={"pitch_unique_id": "replay:ab12:1_0_1"})
+    DiscordNotifier(WEBHOOK).notify([(1, alert), (2, make_alert("live"))])
+
+    replayed, live = (c.kwargs["json"]["embeds"][0] for c in post.call_args_list)
+    assert replayed["title"] == f"[Replay] {headline(alert)}"
+    assert replayed["footer"] == {"text": "Statcast - Replay of a past game"}
+    assert live["footer"] == {"text": "Statcast"}
+    assert not live["title"].startswith("[Replay]")
