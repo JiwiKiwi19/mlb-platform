@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -32,9 +33,7 @@ export function AppSidebar() {
     <Sidebar collapsible="icon">
       <SidebarHeader className="border-b border-sidebar-border">
         <div className="flex items-center gap-2.5 px-2 py-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md gradient-accent shadow-glow">
-            <span className="font-display text-base font-bold text-white">V</span>
-          </div>
+          <Image src="/logo.svg" alt="" width={36} height={36} className="shrink-0" unoptimized />
           <div className="flex flex-col group-data-[collapsible=icon]:hidden">
             <span className="font-display text-sm font-bold tracking-tight text-white">VELOWATCH</span>
             <span className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
