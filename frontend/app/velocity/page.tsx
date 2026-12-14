@@ -1,24 +1,20 @@
-import { LiveMeta, PitchTypeBreakdown, VelocityMetrics } from "@/components/live";
-import { LiveVelocityChart } from "@/components/live-velocity-chart";
+import { PitcherMeta } from "@/components/live";
+import { VelocityView } from "@/components/live-velocity-chart";
 import { PageHeader } from "@/components/page-header";
 
-export default function VelocityPage() {
+export default function VelocityPage({ searchParams }: { searchParams: { pitcher?: string | string[] } }) {
+  const selected = typeof searchParams.pitcher === "string" ? searchParams.pitcher : undefined;
+
   return (
     <div className="mx-auto flex max-w-350 flex-col gap-6">
       <PageHeader
         eyebrow="Analytics"
         title="Velocity & Movement"
         description="Pitch-by-pitch velocity tracking with per-arsenal breakdowns."
-        meta={<LiveMeta items={["top", "avg"]} />}
+        meta={<PitcherMeta items={["top", "avg"]} selected={selected} />}
       />
 
-      <VelocityMetrics />
-
-      <section className="rounded-xl border border-border bg-card p-5 shadow-card">
-        <LiveVelocityChart />
-      </section>
-
-      <PitchTypeBreakdown />
+      <VelocityView basePath="/velocity" selected={selected} />
     </div>
   );
 }

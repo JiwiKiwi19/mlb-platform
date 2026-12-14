@@ -82,7 +82,7 @@ describe("LivePitchesProvider", () => {
       for (let i = 1; i <= 100; i++) channel().emitInsert(makePitch({ id: i }));
     });
 
-    await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("50"));
+    await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("100"));
     expect(renders - before).toBe(1);
   });
 

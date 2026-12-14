@@ -29,8 +29,6 @@ export default function Overview() {
 
       <section className="grid gap-6 lg:grid-cols-3">
         <div className="rounded-xl border border-border bg-card p-5 shadow-card lg:col-span-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">Velocity Trend</p>
-          <h2 className="font-display mb-4 mt-1 text-xl font-semibold">Session Pitch Speed</h2>
           <LiveVelocityChart />
         </div>
 

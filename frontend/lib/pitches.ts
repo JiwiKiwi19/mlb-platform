@@ -1,8 +1,11 @@
 import { mergeRows, parseRows } from "@/lib/rows";
 import type { Pitch, PitchStats, PitchTypeStats, ZoneEval } from "@/lib/types";
 
-/** Rolling window shown across the dashboard (server fetch and realtime buffer). */
-export const PITCH_WINDOW = 50;
+/**
+ * Rolling window shown across the dashboard (server fetch and realtime buffer).
+ * Large enough to hold every pitcher of a full game.
+ */
+export const PITCH_WINDOW = 500;
 
 /** Columns selected from live_pitches; keep in sync with the Pitch type. */
 export const PITCH_COLUMNS =

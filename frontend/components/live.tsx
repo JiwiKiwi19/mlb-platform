@@ -4,20 +4,20 @@
 // presentational component, so pages stay server components.
 // The velocity chart lives in live-velocity-chart.tsx so pages without it don't ship recharts.
 
+import { useMemo, type ReactNode } from "react";
 import { Activity, Gauge, Hash, Target, TrendingUp, Zap } from "lucide-react";
 import { MetricCard } from "@/components/metric-card";
 import { MetaItem } from "@/components/page-header";
+import { PitcherPicker } from "@/components/pitcher-picker";
 import { PitchTable } from "@/components/pitch-table";
 import { StrikeZone } from "@/components/strike-zone";
 import { useLivePitches } from "@/components/providers/live-pitches-provider";
+import { computeStats } from "@/lib/pitches";
+import { groupPitchers, latestGamePitches, type PitcherGroup } from "@/lib/pitchers";
 import type { PitchStats } from "@/lib/types";
 
 export function LivePitchTable() {
   return <PitchTable pitches={useLivePitches().pitches} />;
-}
-
-export function LiveStrikeZone() {
-  return <StrikeZone pitches={useLivePitches().pitches} />;
 }
 
 const mph = (v: number) => v.toFixed(1);
@@ -40,6 +40,74 @@ export function LiveMeta({ items }: { items: (keyof typeof META)[] }) {
   );
 }
 
+export function usePitcherGroups(): PitcherGroup[] {
+  const { pitches } = useLivePitches();
+  return useMemo(() => groupPitchers(pitches), [pitches]);
+}
+
+/** Header stats for the pitcher pages: the selected pitcher, otherwise the latest game. */
+export function PitcherMeta({ items, selected }: { items: (keyof typeof META)[]; selected?: string }) {
+  const { pitches } = useLivePitches();
+  const group = usePitcherGroups().find((g) => g.key === selected);
+  const stats = group?.stats ?? computeStats(latestGamePitches(pitches));
+  return (
+    <>
+      {items.map((key) => (
+        <MetaItem key={key} label={META[key].label} value={META[key].value(stats)} />
+      ))}
+    </>
+  );
+}
+
+type PitcherViewProps = {
+  basePath: string;
+  /** Pitcher key from the URL; an unknown key behaves like no selection. */
+  selected?: string;
+};
+
+/** The latest game's pitcher cards, followed by the selected pitcher's content. */
+export function PitcherView({
+  basePath,
+  selected,
+  children,
+}: PitcherViewProps & { children: (group: PitcherGroup) => ReactNode }) {
+  const groups = usePitcherGroups();
+  const group = groups.find((g) => g.key === selected);
+
+  if (groups.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">
+        Waiting for stream data...
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <PitcherPicker groups={groups} basePath={basePath} selected={group?.key} />
+      {group ? children(group) : <p className="text-sm text-muted-foreground">Select a pitcher to see their data.</p>}
+    </>
+  );
+}
+
+export function StrikeZoneView(props: PitcherViewProps) {
+  return (
+    <PitcherView {...props}>
+      {(group) => (
+        <section className="grid gap-6 lg:grid-cols-5">
+          <div className="rounded-xl border border-border bg-card p-6 shadow-card lg:col-span-2">
+            <StrikeZone pitches={group.pitches} />
+          </div>
+          <div className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-card lg:col-span-3">
+            <h2 className="font-display mb-4 text-xl font-semibold">{group.name}</h2>
+            <PitchTable pitches={group.pitches} showPitcher={false} />
+          </div>
+        </section>
+      )}
+    </PitcherView>
+  );
+}
+
 export function OverviewMetrics() {
   const { stats } = useLivePitches();
   return (
@@ -58,19 +126,17 @@ export function OverviewMetrics() {
   );
 }
 
-export function VelocityMetrics() {
-  const { stats } = useLivePitches();
+export function VelocityMetrics({ stats }: { stats: PitchStats }) {
   return (
     <section className="grid gap-4 sm:grid-cols-3">
       <MetricCard label="Peak Velocity" value={mph(stats.maxVelocity)} unit="mph" icon={Zap} />
       <MetricCard label="Mean Velocity" value={mph(stats.avgVelocity)} unit="mph" icon={TrendingUp} />
-      <MetricCard label="Pitches" value={String(stats.count)} helper="rolling window" icon={Hash} />
+      <MetricCard label="Pitches" value={String(stats.count)} helper="this game" icon={Hash} />
     </section>
   );
 }
 
-export function PitchTypeBreakdown() {
-  const { stats } = useLivePitches();
+export function PitchTypeBreakdown({ stats }: { stats: PitchStats }) {
   return (
     <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
       {stats.byType.map((t) => (
