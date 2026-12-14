@@ -171,10 +171,35 @@ export function OverviewMetrics() {
   );
 }
 
-export function VelocityMetrics({ stats }: { stats: PitchStats }) {
+export function VelocityMetrics({
+  stats,
+  peakShown,
+  onTogglePeak,
+}: {
+  stats: PitchStats;
+  peakShown: boolean;
+  onTogglePeak: () => void;
+}) {
+  // Zero means no pitch has a measured speed, so there is nothing to highlight.
+  const hasPeak = stats.maxVelocity > 0;
   return (
     <section className="grid gap-4 sm:grid-cols-3">
-      <MetricCard label="Peak Velocity" value={mph(stats.maxVelocity)} unit="mph" icon={Zap} />
+      <MetricCard
+        label="Peak Velocity"
+        value={mph(stats.maxVelocity)}
+        unit="mph"
+        icon={Zap}
+        helper={hasPeak ? (peakShown ? "Shown on chart" : "Show on chart") : undefined}
+        toggle={
+          hasPeak
+            ? {
+                pressed: peakShown,
+                onToggle: onTogglePeak,
+                name: `Peak Velocity ${mph(stats.maxVelocity)} mph, show on chart`,
+              }
+            : undefined
+        }
+      />
       <MetricCard label="Mean Velocity" value={mph(stats.avgVelocity)} unit="mph" icon={TrendingUp} />
       <MetricCard label="Pitches" value={String(stats.count)} helper="this game" icon={Hash} />
     </section>

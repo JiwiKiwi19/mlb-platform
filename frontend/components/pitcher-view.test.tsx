@@ -207,6 +207,92 @@ describe("pitcher views", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  describe("peak velocity toggle", () => {
+    const scrollIntoView = vi.fn();
+    let reducedMotion = false;
+    // jsdom has neither.
+    beforeEach(() => {
+      reducedMotion = false;
+      scrollIntoView.mockClear();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      vi.stubGlobal("matchMedia", () => ({ matches: reducedMotion }));
+    });
+
+    const toggle = () => screen.getByRole("button", { name: /peak velocity .* show on chart/i });
+    const chart = () => screen.getByRole("img", { name: /velocity by pitch type/i });
+    const insert = (speed_mph: number, pitch_type = "Slider") =>
+      act(() =>
+        fakeSupabase.channelFor("live_pitches").emitInsert(makePitch({ id: 4, ...scherzer, speed_mph, pitch_type })),
+      );
+
+    it("is the only interactive metric card and turns the highlight on and off", () => {
+      setup(<VelocityView basePath="/velocity" selected="453286" />);
+      expect(screen.getAllByRole("button")).toEqual([toggle()]);
+      expect(toggle()).toHaveAttribute("aria-pressed", "false");
+      expect(toggle()).toHaveAccessibleName("Peak Velocity 94.5 mph, show on chart");
+      expect(chart()).not.toHaveAccessibleName(/peak highlighted/i);
+
+      fireEvent.click(toggle());
+      expect(toggle()).toHaveAttribute("aria-pressed", "true");
+      expect(chart()).toHaveAccessibleName(/Peak highlighted: 94\.5 mph Four-Seam Fastball · pitch 2$/);
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", behavior: "smooth" });
+
+      fireEvent.click(toggle());
+      expect(toggle()).toHaveAttribute("aria-pressed", "false");
+      expect(chart()).not.toHaveAccessibleName(/peak highlighted/i);
+    });
+
+    it("turns off on Escape, and scrolls without motion when asked to", () => {
+      reducedMotion = true;
+      setup(<VelocityView basePath="/velocity" selected="453286" />);
+      fireEvent.click(toggle());
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", behavior: "instant" });
+
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(toggle()).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("lists every pitch tied for the peak and follows a new one", async () => {
+      setup(<VelocityView basePath="/velocity" selected="453286" />);
+      fireEvent.click(toggle());
+
+      insert(94.5);
+      await waitFor(() =>
+        expect(chart()).toHaveAccessibleName(/94\.5 mph Four-Seam Fastball · pitch 2 Slider · pitch 3$/),
+      );
+
+      act(() => fakeSupabase.channelFor("live_pitches").emitInsert(makePitch({ id: 5, ...scherzer, speed_mph: 99 })));
+      await waitFor(() =>
+        expect(chart()).toHaveAccessibleName(/Peak highlighted: 99\.0 mph Four-Seam Fastball · pitch 4$/),
+      );
+      expect(toggle()).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("resets when the pitcher changes", () => {
+      const view = (selected: string) => (
+        <LivePitchesProvider initialPitches={pitches}>
+          <VelocityView basePath="/velocity" selected={selected} />
+        </LivePitchesProvider>
+      );
+      const { rerender } = render(view("453286"));
+      fireEvent.click(toggle());
+
+      rerender(view("Paul Sewald"));
+      expect(toggle()).toHaveAttribute("aria-pressed", "false");
+      rerender(view("453286"));
+      expect(toggle()).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("isn't offered when no pitch has a measured speed", () => {
+      render(
+        <LivePitchesProvider initialPitches={[makePitch({ ...scherzer, speed_mph: null })]}>
+          <VelocityView basePath="/velocity" selected="453286" />
+        </LivePitchesProvider>,
+      );
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    });
+  });
+
   it("charts the most recent pitcher on the overview", () => {
     setup(<LiveVelocityChart />);
     expect(screen.getByRole("heading", { name: "Paul Sewald · Pitch Speed" })).toBeInTheDocument();

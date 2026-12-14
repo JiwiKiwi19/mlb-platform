@@ -1,16 +1,95 @@
 "use client";
 
 import { useMemo } from "react";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Symbols, Tooltip, XAxis, YAxis } from "recharts";
-import { buildVelocitySeries, pitchStyle, type VelocityPoint } from "@/lib/velocity";
+import {
+  CartesianGrid,
+  DefaultZIndexes,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Symbols,
+  Tooltip,
+  useChartWidth,
+  useXAxisScale,
+  useYAxisScale,
+  XAxis,
+  YAxis,
+  ZIndexLayer,
+} from "recharts";
+import { buildVelocitySeries, peakLabel, peakPoints, pitchStyle, type VelocityPoint } from "@/lib/velocity";
 import type { Pitch } from "@/lib/types";
 
 const AXIS = "oklch(0.68 0.02 255)";
 
+const DIMMED = 0.3;
+
 /** A pitch type's point marker, shared by the chart and its legend. */
-function Marker({ type, cx, cy }: { type: string; cx: number; cy: number }) {
+function Marker({
+  type,
+  cx,
+  cy,
+  size = 56,
+  opacity,
+}: {
+  type: string;
+  cx: number;
+  cy: number;
+  size?: number;
+  opacity?: number;
+}) {
   const { color, shape } = pitchStyle(type);
-  return <Symbols cx={cx} cy={cy} type={shape} size={56} fill={color} />;
+  return <Symbols cx={cx} cy={cy} type={shape} size={size} fill={color} fillOpacity={opacity} />;
+}
+
+/** Ringed markers on the peak pitches and one callout for them, drawn above the series. */
+function PeakMarks({ peaks }: { peaks: readonly VelocityPoint[] }) {
+  const xScale = useXAxisScale();
+  const yScale = useYAxisScale();
+  const width = useChartWidth();
+  const marks = peaks.flatMap((p) => {
+    const cx = xScale?.(p.n);
+    const cy = yScale?.(p.speed);
+    return cx === undefined || cy === undefined ? [] : [{ ...p, cx, cy }];
+  });
+  if (!width || marks.length === 0) return null;
+
+  const lines = peakLabel(peaks);
+  // Anchored to the newest peak pitch. SVG text can't be measured before it renders, so the
+  // width is a generous estimate, used to keep the callout inside the chart.
+  const { cx, cy } = marks[marks.length - 1];
+  const half = (Math.max(...lines.map((line) => line.length)) * 6.5) / 2;
+  const x = Math.max(half, Math.min(cx, width - half));
+  // All peaks share one height, so a callout above or below it never covers another marker.
+  const above = cy - 16 - lines.length * 14;
+  const top = above >= 0 ? above : cy + 16;
+
+  return (
+    <ZIndexLayer zIndex={DefaultZIndexes.label}>
+      <g data-testid="peak-marks" pointerEvents="none">
+        {marks.map((m) => (
+          <g key={m.n}>
+            <circle cx={m.cx} cy={m.cy} r={12} fill="var(--card)" stroke="var(--foreground)" strokeWidth={2} />
+            <Marker type={m.type} cx={m.cx} cy={m.cy} size={130} />
+          </g>
+        ))}
+        <text
+          textAnchor="middle"
+          fontSize={11}
+          fill="var(--foreground)"
+          stroke="var(--card)"
+          strokeWidth={4}
+          strokeLinejoin="round"
+          paintOrder="stroke"
+        >
+          {lines.map((line, i) => (
+            <tspan key={line} x={x} y={top + 11 + i * 14} fontWeight={i === 0 ? 700 : 400}>
+              {line}
+            </tspan>
+          ))}
+        </text>
+      </g>
+    </ZIndexLayer>
+  );
 }
 
 function ChartTooltip({ active, payload }: { active?: boolean; payload?: { payload: VelocityPoint }[] }) {
@@ -30,8 +109,16 @@ function ChartTooltip({ active, payload }: { active?: boolean; payload?: { paylo
 }
 
 /** Velocity of one pitcher, one line per pitch type. `pitches` is newest-first and from a single pitcher. */
-export function VelocityChart({ pitches }: { pitches: readonly Pitch[] }) {
+export function VelocityChart({
+  pitches,
+  highlightPeak = false,
+}: {
+  pitches: readonly Pitch[];
+  highlightPeak?: boolean;
+}) {
   const { points, types, domain, measured } = useMemo(() => buildVelocitySeries(pitches), [pitches]);
+  const peaks = highlightPeak ? peakPoints(points) : [];
+  const dim = highlightPeak ? DIMMED : undefined;
 
   if (measured === 0) {
     return (
@@ -56,7 +143,10 @@ export function VelocityChart({ pitches }: { pitches: readonly Pitch[] }) {
       <div
         className="h-80 w-full"
         role="img"
-        aria-label={`Velocity by pitch type, ${measured} pitches: ${types.join(", ")}`}
+        aria-label={[
+          `Velocity by pitch type, ${measured} pitches: ${types.join(", ")}`,
+          ...(peaks.length ? [`Peak highlighted: ${peakLabel(peaks).join(" ")}`] : []),
+        ].join(". ")}
       >
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={points} margin={{ top: 10, right: 12, left: -10, bottom: 0 }}>
@@ -84,9 +174,10 @@ export function VelocityChart({ pitches }: { pitches: readonly Pitch[] }) {
                 connectNulls
                 stroke={pitchStyle(type).color}
                 strokeWidth={2}
+                strokeOpacity={dim}
                 dot={({ key, cx, cy }) =>
                   typeof cx === "number" && typeof cy === "number" ? (
-                    <Marker key={key} type={type} cx={cx} cy={cy} />
+                    <Marker key={key} type={type} cx={cx} cy={cy} opacity={dim} />
                   ) : (
                     <g key={key} />
                   )
@@ -94,6 +185,7 @@ export function VelocityChart({ pitches }: { pitches: readonly Pitch[] }) {
                 isAnimationActive={false}
               />
             ))}
+            {highlightPeak && <PeakMarks peaks={peaks} />}
           </LineChart>
         </ResponsiveContainer>
       </div>
